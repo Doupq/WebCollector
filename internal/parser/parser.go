@@ -65,31 +65,65 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 		}
 	})
 
-	// 提取图片地址。
-	doc.Find("img[src]").Each(func(_ int, s *goquery.Selection) {
-		src, exists := s.Attr("src")
-		if !exists {
-			return
+	// 提取普通图片、懒加载图片和 picture source。
+	doc.Find("img, picture source").Each(func(_ int, s *goquery.Selection) {
+		for _, attr := range resourceAttributes {
+			if value, exists := s.Attr(attr); exists {
+				addResourceURLs(&result.Images, pageURL, value)
+			}
 		}
 
-		if absolute := resolveURL(pageURL, src); absolute != "" {
-			result.Images = appendUnique(result.Images, absolute)
+		// srcset 和 data-srcset 可能包含多个候选图片地址。
+		for _, attr := range []string{"srcset", "data-srcset"} {
+			if value, exists := s.Attr(attr); exists {
+				addSrcsetURLs(&result.Images, pageURL, value)
+			}
 		}
 	})
 
-	// 提取 audio 和 source 中的音频地址。
-	doc.Find("audio[src], audio source[src]").Each(func(_ int, s *goquery.Selection) {
-		src, exists := s.Attr("src")
-		if !exists {
-			return
-		}
-
-		if absolute := resolveURL(pageURL, src); absolute != "" {
-			result.Audios = appendUnique(result.Audios, absolute)
+	// 提取 audio 和 audio source 中的普通及懒加载音频地址。
+	doc.Find("audio, audio source").Each(func(_ int, s *goquery.Selection) {
+		for _, attr := range resourceAttributes {
+			if value, exists := s.Attr(attr); exists {
+				addResourceURLs(&result.Audios, pageURL, value)
+			}
 		}
 	})
 
 	return result, nil
+}
+
+var resourceAttributes = []string{
+	"src",
+	"data-src",
+	"data-original",
+	"data-lazy-src",
+	"data-url",
+	"data-original-src",
+}
+
+// addResourceURLs 解析资源地址并添加到结果列表。
+func addResourceURLs(items *[]string, baseURL string, rawURL string) {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" {
+		return
+	}
+
+	if absolute := resolveURL(baseURL, rawURL); absolute != "" {
+		*items = appendUnique(*items, absolute)
+	}
+}
+
+// addSrcsetURLs 提取 srcset 中的多个图片地址。
+func addSrcsetURLs(items *[]string, baseURL string, srcset string) {
+	for _, candidate := range strings.Split(srcset, ",") {
+		fields := strings.Fields(strings.TrimSpace(candidate))
+		if len(fields) == 0 {
+			continue
+		}
+
+		addResourceURLs(items, baseURL, fields[0])
+	}
 }
 
 // normalizeText 统一正文中的空白字符。
