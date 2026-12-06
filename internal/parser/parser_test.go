@@ -134,3 +134,61 @@ func TestResolveURL(t *testing.T) {
 		})
 	}
 }
+
+func TestParseHTMLLazyResources(t *testing.T) {
+	html := `
+	<html>
+	<head><title>懒加载测试</title></head>
+	<body>
+		<img data-src="/images/lazy1.jpg">
+		<img data-original="/images/lazy2.jpg">
+		<img data-lazy-src="/images/lazy3.jpg">
+		<img data-url="/images/lazy4.jpg">
+
+		<img srcset="/images/small.jpg 480w, /images/large.jpg 1200w">
+
+		<picture>
+			<source srcset="/images/picture.webp 1x, /images/picture2.webp 2x">
+		</picture>
+
+		<audio data-src="/audio/lazy1.mp3"></audio>
+		<audio>
+			<source data-src="/audio/lazy2.mp3">
+		</audio>
+	</body>
+	</html>
+	`
+
+	baseURL := "https://example.com/course/index.html"
+
+	result, err := ParseHTML(html, baseURL)
+	if err != nil {
+		t.Fatalf("解析 HTML 失败: %v", err)
+	}
+
+	expectedImages := []string{
+		"https://example.com/images/lazy1.jpg",
+		"https://example.com/images/lazy2.jpg",
+		"https://example.com/images/lazy3.jpg",
+		"https://example.com/images/lazy4.jpg",
+		"https://example.com/images/small.jpg",
+		"https://example.com/images/large.jpg",
+		"https://example.com/images/picture.webp",
+		"https://example.com/images/picture2.webp",
+	}
+
+	if !reflect.DeepEqual(result.Images, expectedImages) {
+		t.Errorf("懒加载图片提取错误:\n实际: %#v\n预期: %#v",
+			result.Images, expectedImages)
+	}
+
+	expectedAudios := []string{
+		"https://example.com/audio/lazy1.mp3",
+		"https://example.com/audio/lazy2.mp3",
+	}
+
+	if !reflect.DeepEqual(result.Audios, expectedAudios) {
+		t.Errorf("懒加载音频提取错误:\n实际: %#v\n预期: %#v",
+			result.Audios, expectedAudios)
+	}
+}
