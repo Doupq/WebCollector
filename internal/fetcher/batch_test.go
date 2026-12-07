@@ -164,8 +164,14 @@ func TestBatchDownloadRetriesServerErrorButNotNotFound(t *testing.T) {
 	if got := result.Items[0].Attempts; got != 3 || temporaryAttempts.Load() != 3 {
 		t.Fatalf("temporary resource attempts mismatch: attempts=%d requests=%d", got, temporaryAttempts.Load())
 	}
+	if result.Items[0].HTTPStatusCode != http.StatusOK || result.Items[0].ErrorKind != "" || result.Items[0].DurationMs < 0 {
+		t.Fatalf("successful retry diagnostics mismatch: %+v", result.Items[0])
+	}
 	if got := result.Items[1].Attempts; got != 1 || missingAttempts.Load() != 1 {
 		t.Fatalf("404 should not retry: attempts=%d requests=%d", got, missingAttempts.Load())
+	}
+	if result.Items[1].HTTPStatusCode != http.StatusNotFound || result.Items[1].ErrorKind != "http_error" || result.Items[1].DurationMs < 0 {
+		t.Fatalf("failed HTTP diagnostics mismatch: %+v", result.Items[1])
 	}
 }
 
@@ -272,6 +278,9 @@ func TestBatchDownloadRejectsHTMLErrorPage(t *testing.T) {
 	)
 	if result.Failed != 1 || result.Items[0].Status != BatchFailed {
 		t.Fatalf("HTML error page should fail validation: %+v", result.Items[0])
+	}
+	if result.Items[0].ErrorKind != "invalid_content" || result.Items[0].HTTPStatusCode != http.StatusOK {
+		t.Fatalf("invalid-content diagnostics mismatch: %+v", result.Items[0])
 	}
 	if !strings.Contains(result.Items[0].Error, ErrInvalidResourceContent.Error()) {
 		t.Fatalf("unexpected validation error: %q", result.Items[0].Error)
