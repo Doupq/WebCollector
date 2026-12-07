@@ -53,6 +53,7 @@ export interface CollectionProgressEvent {
  */
 export interface CollectionResponse {
     "page": CollectionPage;
+    "pageDiagnostics": PageDiagnostics;
     "downloads": CollectionDownloadSummary;
     "outputDir": string;
     "markdownPath": string;
@@ -71,6 +72,7 @@ export interface PageDiagnostics {
     "sizeBytes"?: number;
     "durationMs": number;
     "parseDurationMs": number;
+    "redirectCount"?: number;
     "error"?: string;
     "errorKind"?: string;
 }
