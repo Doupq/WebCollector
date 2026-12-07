@@ -18,10 +18,16 @@ func testResult(t *testing.T) *collector.CollectResult {
 	t.Helper()
 	root := t.TempDir()
 	imagePath := filepath.Join(root, "images", "cover image.jpg")
-	if err := os.MkdirAll(filepath.Dir(imagePath), 0o755); err != nil {
-		t.Fatal(err)
+	audioPath := filepath.Join(root, "audio", "lesson.mp3")
+	for _, path := range []string{imagePath, audioPath} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.WriteFile(imagePath, []byte("image"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(audioPath, []byte("audio"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -42,9 +48,9 @@ func testResult(t *testing.T) *collector.CollectResult {
 		},
 		Downloads: &fetcher.BatchResult{
 			Total:     3,
-			Succeeded: 1,
+			Succeeded: 2,
 			Failed:    1,
-			Skipped:   1,
+			Skipped:   0,
 			Items: []fetcher.BatchItemResult{
 				{
 					Resource: fetcher.Resource{URL: "https://cdn.example.com/cover.jpg", Type: fetcher.ResourceImage},
@@ -57,9 +63,9 @@ func testResult(t *testing.T) *collector.CollectResult {
 					Error:    "HTTP 404",
 				},
 				{
-					Resource:    fetcher.Resource{URL: "https://cdn.example.com/lesson.mp3", Type: fetcher.ResourceAudio},
-					Status:      fetcher.BatchSkipped,
-					DuplicateOf: 2,
+					Resource: fetcher.Resource{URL: "https://cdn.example.com/lesson.mp3", Type: fetcher.ResourceAudio},
+					Status:   fetcher.BatchSucceeded,
+					Download: &fetcher.DownloadResult{URL: "https://cdn.example.com/lesson.mp3", Path: audioPath, FileName: "lesson.mp3"},
 				},
 			},
 		},
@@ -85,7 +91,6 @@ func TestMarkdownIncludesPageAndResourceResults(t *testing.T) {
 		"![图片](<images/cover image.jpg>)",
 		"[播放音频](<audio/lesson.mp3>)",
 		"下载失败：HTTP 404",
-		"重复资源，已跳过",
 		"## 下载统计",
 		"- 成功：1",
 	} {
@@ -120,7 +125,7 @@ func TestJSONProducesValidCollectionDocument(t *testing.T) {
 		t.Errorf("page title was not preserved: %#v", decoded["page"])
 	}
 	downloads, ok := decoded["downloads"].(map[string]any)
-	if !ok || downloads["succeeded"] != float64(1) {
+	if !ok || downloads["succeeded"] != float64(2) {
 		t.Errorf("download summary was not preserved: %#v", decoded["downloads"])
 	}
 	items, ok := downloads["items"].([]any)
