@@ -230,7 +230,7 @@ func addResourceURLs(items *[]string, baseURL, rawURL string) {
 		return
 	}
 	if absolute := resolveURL(baseURL, rawURL); absolute != "" {
-		*items = appendUnique(items, absolute)
+		*items = appendUnique(*items, absolute)
 	}
 }
 
