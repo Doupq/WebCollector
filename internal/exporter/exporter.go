@@ -21,7 +21,21 @@ func JSON(result *collector.CollectResult) ([]byte, error) {
 		return nil, err
 	}
 
-	data, err := json.MarshalIndent(result, "", "  ")
+	exportResult := *result
+	if result.Downloads != nil {
+		downloads := *result.Downloads
+		downloads.Items = append([]fetcher.BatchItemResult(nil), result.Downloads.Items...)
+		for i := range downloads.Items {
+			if downloads.Items[i].Download != nil {
+				download := *downloads.Items[i].Download
+				download.Path = relativeResourcePath(result.OutputDir, download.Path)
+				downloads.Items[i].Download = &download
+			}
+		}
+		exportResult.Downloads = &downloads
+	}
+
+	data, err := json.MarshalIndent(&exportResult, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("encode collection result as JSON: %w", err)
 	}
