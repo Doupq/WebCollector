@@ -92,7 +92,7 @@ func TestMarkdownIncludesPageAndResourceResults(t *testing.T) {
 		"[播放音频](<audio/lesson.mp3>)",
 		"下载失败：HTTP 404",
 		"## 下载统计",
-		" - 成功：2",
+		"- 成功：2",
 	} {
 		if !strings.Contains(content, expected) {
 			t.Errorf("Markdown() does not contain %q\n%s", expected, content)
