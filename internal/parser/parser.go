@@ -110,6 +110,30 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 		}
 	})
 
+	// 提取 preload 和 prefetch 声明的图片、音频资源。
+	doc.Find("link[rel][href]").Each(func(_ int, s *goquery.Selection) {
+		rel, _ := s.Attr("rel")
+		as, _ := s.Attr("as")
+		href, _ := s.Attr("href")
+
+		relTokens := strings.Fields(strings.ToLower(rel))
+		isPreload := containsString(relTokens, "preload")
+		isPrefetch := containsString(relTokens, "prefetch")
+		if !isPreload && !isPrefetch {
+			return
+		}
+
+		switch strings.ToLower(strings.TrimSpace(as)) {
+		case "image":
+			addResourceURLs(&result.Images, pageURL, href)
+			if srcset, exists := s.Attr("imagesrcset"); exists {
+				addSrcsetURLs(&result.Images, pageURL, srcset)
+			}
+		case "audio":
+			addResourceURLs(&result.Audios, pageURL, href)
+		}
+	})
+
 	// 提取 CSS 内联样式和 style 标签中的背景图片。
 	for _, css := range cssContents {
 		addCSSURLs(&result.Images, pageURL, css)
@@ -174,6 +198,16 @@ func addSrcsetURLs(items *[]string, baseURL string, srcset string) {
 
 		addResourceURLs(items, baseURL, fields[0])
 	}
+}
+
+// containsString 判断字符串切片是否包含指定值。
+func containsString(items []string, target string) bool {
+	for _, item := range items {
+		if item == target {
+			return true
+		}
+	}
+	return false
 }
 
 // normalizeText 统一正文中的空白字符。
