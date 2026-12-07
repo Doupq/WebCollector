@@ -351,7 +351,6 @@ func TestParseHTMLEmbeddedAudioURLs(t *testing.T) {
 		"https://example.com/media/data-track.wav",
 		"https://cdn.example.com/tracks/track.opus",
 	}
-	}
 	if !reflect.DeepEqual(result.Audios, expected) {
 		t.Fatalf("embedded audio URLs mismatch:\n got: %#v\nwant: %#v", result.Audios, expected)
 	}
