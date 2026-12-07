@@ -39,7 +39,7 @@ func TestBatchDownloadSeparatesImagesAndAudioAndSkipsDuplicates(t *testing.T) {
 	if result.Total != 3 || result.Succeeded != 2 || result.Skipped != 1 || result.Failed != 0 {
 		t.Fatalf("batch summary mismatch: %+v", result)
 	}
-	if result.Items[2].Status != BatchSkipped || result.Items[2].DuplicateOf != 0 {
+	if result.Items[2].Status != BatchSkipped || result.Items[2].DuplicateOf == nil || *result.Items[2].DuplicateOf != 0 {
 		t.Fatalf("duplicate result mismatch: %+v", result.Items[2])
 	}
 	if _, err := os.Stat(filepath.Join(imageDir, "image.png")); err != nil {
@@ -71,7 +71,7 @@ func TestBatchDownloadSkipsIdenticalContentFromDifferentURLs(t *testing.T) {
 	if result.Total != 2 || result.Succeeded != 1 || result.Skipped != 1 || result.Failed != 0 {
 		t.Fatalf("identical content should be downloaded only once: %+v", result)
 	}
-	if result.Items[1].Status != BatchSkipped || result.Items[1].DuplicateOf != 0 || result.Items[1].Download != nil {
+	if result.Items[1].Status != BatchSkipped || result.Items[1].DuplicateOf == nil || *result.Items[1].DuplicateOf != 0 || result.Items[1].Download != nil {
 		t.Fatalf("unexpected duplicate content result: %+v", result.Items[1])
 	}
 	if requests.Load() != 2 {
