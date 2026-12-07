@@ -1,14 +1,14 @@
 package main
 
 import (
-	"os/exec"
-	"runtime"
 	"context"
 	"errors"
 	"fmt"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
