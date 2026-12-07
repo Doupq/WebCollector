@@ -162,7 +162,7 @@ func TestBatchDownloadInvalidResourceAndEmptyInput(t *testing.T) {
 
 	result := NewBatchDownloader(nil, BatchConfig{Retries: -1}).Download(context.Background(), []Resource{
 		{URL: "file:///tmp/nope", Type: ResourceImage},
-		{URL: "https://example.com/file", Type: ResourceVideo},
+		{URL: "https://example.com/file", Type: ResourceType("video")},
 	}, t.TempDir(), t.TempDir())
 	if result.Failed != 2 || result.Items[0].Attempts != 0 || result.Items[1].Attempts != 0 {
 		t.Fatalf("invalid resources should fail without network attempts: %+v", result)
