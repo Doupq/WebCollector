@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -334,7 +335,7 @@ func classifyPageError(err error) string {
 	if errors.As(err, &statusErr) {
 		return "http_error"
 	}
-	var netErr interface{ Timeout() bool }
+	var netErr net.Error
 	if errors.As(err, &netErr) && netErr.Timeout() {
 		return "timeout"
 	}
