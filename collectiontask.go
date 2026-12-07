@@ -146,6 +146,10 @@ func (s *CollectionService) runCollectionTask(parentCtx context.Context, task *c
 	default:
 		task.info.Status = CollectionTaskCompleted
 		task.info.Result = result
+		if result != nil {
+			diagnostics := result.PageDiagnostics
+			task.info.PageDiagnostics = &diagnostics
+		}
 	}
 	task.info.FinishedAt = time.Now()
 	info = task.info
