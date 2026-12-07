@@ -72,6 +72,28 @@ func Markdown(result *collector.CollectResult) ([]byte, error) {
 		fmt.Fprintf(&output, "- 网页描述：%s\n", escapeMarkdown(page.Description))
 	}
 
+	diagnostics := result.PageDiagnostics
+	output.WriteString("\n## 页面采集诊断\n\n")
+	fmt.Fprintf(&output, "- 请求网址：%s\n", diagnostics.URL)
+	if diagnostics.FinalURL != "" {
+		fmt.Fprintf(&output, "- 最终网址：%s\n", diagnostics.FinalURL)
+	}
+	fmt.Fprintf(&output, "- 阶段：%s\n", diagnostics.Stage)
+	if diagnostics.HTTPStatusCode > 0 {
+		fmt.Fprintf(&output, "- HTTP 状态码：%d\n", diagnostics.HTTPStatusCode)
+	}
+	if diagnostics.ContentType != "" {
+		fmt.Fprintf(&output, "- Content-Type：%s\n", diagnostics.ContentType)
+	}
+	fmt.Fprintf(&output, "- 响应大小：%d bytes\n", diagnostics.SizeBytes)
+	fmt.Fprintf(&output, "- 页面请求耗时：%d ms\n", diagnostics.DurationMs)
+	if diagnostics.Error != "" {
+		fmt.Fprintf(&output, "- 错误：%s\n", escapeMarkdown(diagnostics.Error))
+	}
+	if diagnostics.ErrorKind != "" {
+		fmt.Fprintf(&output, "- 错误类型：%s\n", diagnostics.ErrorKind)
+	}
+
 	output.WriteString("\n## 正文\n\n")
 	if strings.TrimSpace(page.Text) == "" {
 		output.WriteString("（未提取到正文内容）\n")
@@ -212,7 +234,11 @@ func writeResources(output *bytes.Buffer, result *collector.CollectResult, resou
 			}
 			fmt.Fprintf(output, "  - 来源：%s\n", resourceURL)
 		case fetcher.BatchSkipped:
-			fmt.Fprintf(output, "- %s（重复资源，已跳过；首次索引：%d）\n", resourceURL, item.DuplicateOf)
+			if item.DuplicateOf != nil {
+				fmt.Fprintf(output, "- %s（重复资源，已跳过；首次索引：%d）\n", resourceURL, *item.DuplicateOf)
+			} else {
+				fmt.Fprintf(output, "- %s（已跳过）\n", resourceURL)
+			}
 		case fetcher.BatchCanceled:
 			fmt.Fprintf(output, "- %s（已取消）\n", resourceURL)
 		default:
