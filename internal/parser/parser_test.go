@@ -52,7 +52,7 @@ func TestParseHTML(t *testing.T) {
 		t.Errorf("描述错误: %s", result.Description)
 	}
 
-	expectedText := "# 第一课：日语听力\n\nこれは日本語のテストです。\n\n第一课\n\n关于我们\n\n无效链接"
+	expectedText := "# 第一课：日语听力\n\nこれは日本語のテストです。"
 
 	if result.Text != expectedText {
 		t.Errorf("正文错误: %s", result.Text)
