@@ -25,6 +25,7 @@ const (
 var (
 	ErrInvalidURL = errors.New("invalid resource URL")
 	ErrTooLarge   = errors.New("resource exceeds maximum download size")
+	ErrInvalidResourceContent = errors.New("downloaded content does not match resource type")
 )
 
 // Config controls HTTP download behavior. Zero values use safe defaults.
@@ -89,6 +90,19 @@ func New(config Config) *Downloader {
 // Download fetches rawURL and saves it under destDir without overwriting an
 // existing file. The response body is streamed and limited to maxBytes.
 func (d *Downloader) Download(ctx context.Context, rawURL string, destDir string) (*DownloadResult, error) {
+	return d.download(ctx, rawURL, destDir, "")
+}
+
+// DownloadResource downloads a resource and verifies that its bytes match the
+// expected image or audio category before publishing the file.
+func (d *Downloader) DownloadResource(ctx context.Context, rawURL string, destDir string, expected ResourceType) (*DownloadResult, error) {
+	if expected != ResourceImage && expected != ResourceAudio {
+		return nil, fmt.Errorf("unsupported resource type %q", expected)
+	}
+	return d.download(ctx, rawURL, destDir, expected)
+}
+
+func (d *Downloader) download(ctx context.Context, rawURL string, destDir string, expected ResourceType) (*DownloadResult, error) {
 	if d == nil {
 		return nil, errors.New("downloader is nil")
 	}
@@ -145,6 +159,11 @@ func (d *Downloader) Download(ctx context.Context, rawURL string, destDir string
 	}
 	if written > d.maxBytes {
 		return nil, fmt.Errorf("%w: limit is %d bytes", ErrTooLarge, d.maxBytes)
+	}
+	if expected != "" {
+		if err := validateDownloadedContent(tempPath, contentType, expected); err != nil {
+			return nil, err
+		}
 	}
 
 	finalPath, err := saveWithoutOverwrite(tempPath, destDir, fileName)
@@ -288,4 +307,57 @@ func saveWithoutOverwrite(tempPath string, destDir string, fileName string) (str
 		}
 		return candidatePath, nil
 	}
+}
+
+
+// validateDownloadedContent checks both the server's declared media type and
+// the downloaded file signature. Generic or missing Content-Type headers are
+// accepted when the file signature is recognizable.
+func validateDownloadedContent(filePath, contentType string, expected ResourceType) error {
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		return fmt.Errorf("read downloaded resource for validation: %w", err)
+	}
+	if len(data) == 0 {
+		return fmt.Errorf("%w: downloaded file is empty", ErrInvalidResourceContent)
+	}
+
+	declared := strings.ToLower(strings.TrimSpace(contentType))
+	if declared != "" && declared != "application/octet-stream" && declared != "binary/octet-stream" {
+		if expected == ResourceImage && !strings.HasPrefix(declared, "image/") {
+			return fmt.Errorf("%w: expected image but server returned %q", ErrInvalidResourceContent, declared)
+		}
+		if expected == ResourceAudio && !strings.HasPrefix(declared, "audio/") && declared != "video/mp4" {
+			return fmt.Errorf("%w: expected audio but server returned %q", ErrInvalidResourceContent, declared)
+		}
+	}
+
+	if expected == ResourceImage && !looksLikeImage(data) {
+		return fmt.Errorf("%w: file signature is not a recognized image", ErrInvalidResourceContent)
+	}
+	if expected == ResourceAudio && !looksLikeAudio(data) {
+		return fmt.Errorf("%w: file signature is not a recognized audio file", ErrInvalidResourceContent)
+	}
+	return nil
+}
+
+func looksLikeImage(data []byte) bool {
+	if len(data) >= 8 && string(data[:8]) == "\x89PNG\r\n\x1a\n" { return true }
+	if len(data) >= 3 && data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff { return true }
+	if len(data) >= 6 && (string(data[:6]) == "GIF87a" || string(data[:6]) == "GIF89a") { return true }
+	if len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP" { return true }
+	if len(data) >= 2 && string(data[:2]) == "BM" { return true }
+	trimmed := strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff"))
+	lower := strings.ToLower(trimmed)
+	return strings.HasPrefix(lower, "<svg") || (strings.HasPrefix(lower, "<?xml") && strings.Contains(lower, "<svg"))
+}
+
+func looksLikeAudio(data []byte) bool {
+	if len(data) >= 3 && string(data[:3]) == "ID3" { return true }
+	if len(data) >= 2 && data[0] == 0xff && data[1]&0xe0 == 0xe0 { return true }
+	if len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WAVE" { return true }
+	if len(data) >= 4 && string(data[:4]) == "OggS" { return true }
+	if len(data) >= 4 && string(data[:4]) == "fLaC" { return true }
+	if len(data) >= 12 && string(data[4:8]) == "ftyp" { return true }
+	return false
 }
