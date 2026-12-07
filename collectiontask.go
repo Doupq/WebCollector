@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/Doupq/WebCollector/internal/collector"
 )
 
 type CollectionTaskStatus string
@@ -30,6 +32,7 @@ type CollectionTaskInfo struct {
 	FinishedAt time.Time            `json:"finishedAt"`
 	Result     *CollectionResponse  `json:"result,omitempty"`
 	Error      string               `json:"error,omitempty"`
+	PageDiagnostics *collector.PageDiagnostics `json:"pageDiagnostics,omitempty"`
 }
 
 type collectionTask struct {
@@ -131,6 +134,11 @@ func (s *CollectionService) runCollectionTask(parentCtx context.Context, task *c
 	case err != nil:
 		task.info.Status = CollectionTaskFailed
 		task.info.Error = err.Error()
+		var pageErr *collector.PageCollectionError
+		if errors.As(err, &pageErr) {
+			diagnostics := pageErr.Diagnostics
+			task.info.PageDiagnostics = &diagnostics
+		}
 	default:
 		task.info.Status = CollectionTaskCompleted
 		task.info.Result = result
