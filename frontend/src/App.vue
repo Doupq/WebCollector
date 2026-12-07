@@ -260,8 +260,8 @@ onMounted(async () => {
         </div>
         <p v-if="result.page.description" class="result-description">{{ result.page.description }}</p>
         <div class="result-counts">
-          <span>链接 <b>{{ result.page.links.length }}</b></span><span>图片 <b>{{ result.page.images.length }}</b></span>
-          <span>音频 <b>{{ result.page.audios.length }}</b></span><span>下载成功 <b>{{ result.downloads.succeeded }}</b></span>
+          <span>链接 <b>{{ result.page.links?.length ?? 0 }}</b></span><span>图片 <b>{{ result.page.images?.length ?? 0 }}</b></span>
+          <span>音频 <b>{{ result.page.audios?.length ?? 0 }}</b></span><span>下载成功 <b>{{ result.downloads.succeeded }}</b></span>
         </div>
         <div class="result-paths">
           <div class="path-row"><span>结果目录</span><code>{{ result.outputDir }}</code><button type="button" @click="openPath(result.outputDir)">打开</button></div>
