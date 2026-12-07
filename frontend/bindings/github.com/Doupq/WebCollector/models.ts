@@ -106,6 +106,75 @@ export class CollectionPage {
 }
 
 /**
+ * CollectionProgressEvent is sent to the frontend whenever the collection
+ * pipeline or an individual resource changes state.
+ */
+export class CollectionProgressEvent {
+    "taskId": string;
+    "url": string;
+    "taskStatus"?: string;
+    "stage": string;
+    "message": string;
+    "resourceType"?: string;
+    "resourceUrl"?: string;
+    "resourceStatus"?: string;
+    "total": number;
+    "completed": number;
+    "succeeded": number;
+    "failed": number;
+    "canceled": number;
+    "skipped": number;
+    "timestamp": string;
+
+    /** Creates a new CollectionProgressEvent instance. */
+    constructor($$source: Partial<CollectionProgressEvent> = {}) {
+        if (!("taskId" in $$source)) {
+            this["taskId"] = "";
+        }
+        if (!("url" in $$source)) {
+            this["url"] = "";
+        }
+        if (!("stage" in $$source)) {
+            this["stage"] = "";
+        }
+        if (!("message" in $$source)) {
+            this["message"] = "";
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("completed" in $$source)) {
+            this["completed"] = 0;
+        }
+        if (!("succeeded" in $$source)) {
+            this["succeeded"] = 0;
+        }
+        if (!("failed" in $$source)) {
+            this["failed"] = 0;
+        }
+        if (!("canceled" in $$source)) {
+            this["canceled"] = 0;
+        }
+        if (!("skipped" in $$source)) {
+            this["skipped"] = 0;
+        }
+        if (!("timestamp" in $$source)) {
+            this["timestamp"] = "0001-01-01T00:00:00.000Z";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CollectionProgressEvent instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CollectionProgressEvent {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CollectionProgressEvent($$parsedSource as Partial<CollectionProgressEvent>);
+    }
+}
+
+/**
  * CollectionResponse is the desktop-facing result returned after a collection
  * and its Markdown/JSON bundle have been written successfully.
  */

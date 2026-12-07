@@ -11,6 +11,7 @@ export {
 export {
     CollectionDownloadSummary,
     CollectionPage,
+    CollectionProgressEvent,
     CollectionResponse,
     CollectionTaskInfo,
     CollectionTaskStatus
