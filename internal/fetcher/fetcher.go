@@ -23,15 +23,15 @@ const (
 )
 
 var (
-	ErrInvalidURL = errors.New("invalid resource URL")
-	ErrTooLarge   = errors.New("resource exceeds maximum download size")
-	ErrInvalidResourceContent = errors.New("downloaded content does not match resource type")
+	ErrInvalidURL              = errors.New("invalid resource URL")
+	ErrTooLarge                = errors.New("resource exceeds maximum download size")
+	ErrInvalidResourceContent  = errors.New("downloaded content does not match resource type")
 )
 
 // Config controls HTTP download behavior. Zero values use safe defaults.
 type Config struct {
-	Timeout  time.Duration
-	MaxBytes int64
+	Timeout   time.Duration
+	MaxBytes  int64
 	UserAgent string
 }
 
@@ -314,7 +314,12 @@ func saveWithoutOverwrite(tempPath string, destDir string, fileName string) (str
 // the downloaded file signature. Generic or missing Content-Type headers are
 // accepted when the file signature is recognizable.
 func validateDownloadedContent(filePath, contentType string, expected ResourceType) error {
-	data, err := os.ReadFile(filePath)
+	file, err := os.Open(filePath)
+	if err != nil {
+		return fmt.Errorf("open downloaded resource for validation: %w", err)
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, 4096))
 	if err != nil {
 		return fmt.Errorf("read downloaded resource for validation: %w", err)
 	}
@@ -342,22 +347,44 @@ func validateDownloadedContent(filePath, contentType string, expected ResourceTy
 }
 
 func looksLikeImage(data []byte) bool {
-	if len(data) >= 8 && string(data[:8]) == "\x89PNG\r\n\x1a\n" { return true }
-	if len(data) >= 3 && data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff { return true }
-	if len(data) >= 6 && (string(data[:6]) == "GIF87a" || string(data[:6]) == "GIF89a") { return true }
-	if len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP" { return true }
-	if len(data) >= 2 && string(data[:2]) == "BM" { return true }
+	if len(data) >= 8 && string(data[:8]) == "\x89PNG\r\n\x1a\n" {
+		return true
+	}
+	if len(data) >= 3 && data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff {
+		return true
+	}
+	if len(data) >= 6 && (string(data[:6]) == "GIF87a" || string(data[:6]) == "GIF89a") {
+		return true
+	}
+	if len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP" {
+		return true
+	}
+	if len(data) >= 2 && string(data[:2]) == "BM" {
+		return true
+	}
 	trimmed := strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff"))
 	lower := strings.ToLower(trimmed)
 	return strings.HasPrefix(lower, "<svg") || (strings.HasPrefix(lower, "<?xml") && strings.Contains(lower, "<svg"))
 }
 
 func looksLikeAudio(data []byte) bool {
-	if len(data) >= 3 && string(data[:3]) == "ID3" { return true }
-	if len(data) >= 2 && data[0] == 0xff && data[1]&0xe0 == 0xe0 { return true }
-	if len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WAVE" { return true }
-	if len(data) >= 4 && string(data[:4]) == "OggS" { return true }
-	if len(data) >= 4 && string(data[:4]) == "fLaC" { return true }
-	if len(data) >= 12 && string(data[4:8]) == "ftyp" { return true }
+	if len(data) >= 3 && string(data[:3]) == "ID3" {
+		return true
+	}
+	if len(data) >= 2 && data[0] == 0xff && data[1]&0xe0 == 0xe0 {
+		return true
+	}
+	if len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WAVE" {
+		return true
+	}
+	if len(data) >= 4 && string(data[:4]) == "OggS" {
+		return true
+	}
+	if len(data) >= 4 && string(data[:4]) == "fLaC" {
+		return true
+	}
+	if len(data) >= 12 && string(data[4:8]) == "ftyp" {
+		return true
+	}
 	return false
 }
