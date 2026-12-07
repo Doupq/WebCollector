@@ -141,6 +141,11 @@ func TestCollectionTaskReportsFailureAndUnknownTask(t *testing.T) {
 	if failed.Error == "" {
 		t.Error("failed task should include an error message")
 	}
+	if failed.PageDiagnostics == nil ||
+		failed.PageDiagnostics.HTTPStatusCode != http.StatusInternalServerError ||
+		failed.PageDiagnostics.ErrorKind != "http_error" {
+		t.Errorf("failed task should expose page diagnostics: %#v", failed.PageDiagnostics)
+	}
 	if _, err := service.GetCollectionTask("missing-task"); err == nil {
 		t.Error("GetCollectionTask() expected error for unknown task")
 	}
