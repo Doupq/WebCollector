@@ -94,3 +94,86 @@ func TestCollectionFolderPrefix(t *testing.T) {
 		}
 	}
 }
+
+func TestCollectionTaskEmitsLiveProgressEvents(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/lesson", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, `<html><head><title>Progress</title></head><body><img src="/image.png"><audio src="/audio.mp3"></audio></body></html>`)
+	})
+	mux.HandleFunc("/image.png", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = io.WriteString(w, "image")
+	})
+	mux.HandleFunc("/audio.mp3", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = io.WriteString(w, "audio")
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	service := newCollectionService(collector.Config{
+		Download: fetcher.Config{},
+		Batch:    fetcher.BatchConfig{Retries: -1},
+	})
+	events := make(chan CollectionProgressEvent, 64)
+	service.setProgressEmitter(func(event CollectionProgressEvent) {
+		events <- event
+	})
+
+	started, err := service.StartCollection(server.URL+"/lesson", t.TempDir())
+	if err != nil {
+		t.Fatalf("StartCollection() error = %v", err)
+	}
+	completed := waitForTaskStatus(t, service, started.ID, CollectionTaskCompleted)
+	if completed.Result == nil {
+		t.Fatal("completed task has no result")
+	}
+
+	var sawQueued, sawRunning, sawCompleted bool
+	var sawFetch, sawParse, sawImage, sawAudio, sawFinalDownload bool
+	for {
+		select {
+		case event := <-events:
+			if event.TaskID != started.ID {
+				t.Errorf("event task ID = %q, want %q", event.TaskID, started.ID)
+			}
+			switch {
+			case event.Stage == "task" && event.TaskStatus == string(CollectionTaskQueued):
+				sawQueued = true
+			case event.Stage == "task" && event.TaskStatus == string(CollectionTaskRunning):
+				sawRunning = true
+			case event.Stage == "task" && event.TaskStatus == string(CollectionTaskCompleted):
+				sawCompleted = true
+			case event.Stage == "page_fetch" && event.Completed == 1:
+				sawFetch = true
+			case event.Stage == "page_parse" && event.Completed == 1:
+				sawParse = true
+			case event.Stage == "resource_download" && event.ResourceType == string(fetcher.ResourceImage) && event.ResourceStatus == string(fetcher.BatchSucceeded):
+				sawImage = true
+			case event.Stage == "resource_download" && event.ResourceType == string(fetcher.ResourceAudio) && event.ResourceStatus == string(fetcher.BatchSucceeded):
+				sawAudio = true
+			case event.Stage == "resource_download" && event.Message == "资源下载处理完成" && event.Completed == 2 && event.Succeeded == 2:
+				sawFinalDownload = true
+			}
+		default:
+			goto drained
+		}
+	}
+
+drained:
+	for name, seen := range map[string]bool{
+		"queued task event": sawQueued,
+		"running task event": sawRunning,
+		"completed task event": sawCompleted,
+		"page fetch event": sawFetch,
+		"page parse event": sawParse,
+		"image download event": sawImage,
+		"audio download event": sawAudio,
+		"final download summary": sawFinalDownload,
+	} {
+		if !seen {
+			t.Errorf("missing %s", name)
+		}
+	}
+}
