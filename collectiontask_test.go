@@ -65,6 +65,11 @@ func TestStartCollectionCompletesAndReturnsBundle(t *testing.T) {
 	if completed.Result.Page.Title != "异步采集" {
 		t.Errorf("result title = %q", completed.Result.Page.Title)
 	}
+	if completed.PageDiagnostics == nil ||
+		completed.PageDiagnostics.Stage != "completed" ||
+		completed.PageDiagnostics.HTTPStatusCode != http.StatusOK {
+		t.Errorf("completed task should expose page diagnostics: %#v", completed.PageDiagnostics)
+	}
 	for _, path := range []string{completed.Result.MarkdownPath, completed.Result.JSONPath} {
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("expected exported file %q: %v", path, err)
