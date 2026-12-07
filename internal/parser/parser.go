@@ -111,7 +111,7 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 	})
 
 	// 提取 preload 和 prefetch 声明的图片、音频资源。
-	doc.Find("link[rel][href]").Each(func(_ int, s *goquery.Selection) {
+	doc.Find("link[rel]").Each(func(_ int, s *goquery.Selection) {
 		rel, _ := s.Attr("rel")
 		as, _ := s.Attr("as")
 		href, _ := s.Attr("href")
