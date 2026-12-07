@@ -17,10 +17,11 @@ func TestBatchDownloadSeparatesImagesAndAudioAndSkipsDuplicates(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/image" {
 			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write([]byte("\\x89PNG\\r\\n\\x1a\\nvalid-image"))
 		} else {
 			w.Header().Set("Content-Type", "audio/mpeg")
+			_, _ = w.Write([]byte("ID3valid-audio"))
 		}
-		_, _ = io.WriteString(w, "resource")
 	}))
 	defer server.Close()
 
@@ -58,7 +59,7 @@ func TestBatchDownloadRetriesServerErrorButNotNotFound(t *testing.T) {
 				http.Error(w, "try again", http.StatusServiceUnavailable)
 				return
 			}
-			_, _ = io.WriteString(w, "ok")
+			_, _ = io.WriteString(w, "ID3valid-audio")
 		case "/missing":
 			missingAttempts.Add(1)
 			http.NotFound(w, r)
@@ -97,7 +98,7 @@ func TestBatchDownloadLimitsConcurrency(t *testing.T) {
 		}
 		time.Sleep(25 * time.Millisecond)
 		active.Add(-1)
-		_, _ = io.WriteString(w, "ok")
+		_, _ = w.Write([]byte("\\x89PNG\\r\\n\\x1a\\nvalid-image"))
 	}))
 	defer server.Close()
 
