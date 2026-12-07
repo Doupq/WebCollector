@@ -6,8 +6,8 @@ import type {
   CollectionProgressEvent,
   CollectionResponse,
   CollectionTaskInfo,
-  PageDiagnostics,
 } from '../bindings/github.com/Doupq/WebCollector/models'
+import type { PageDiagnostics } from '../bindings/github.com/Doupq/WebCollector/internal/collector/models'
 
 type TaskStatus = 'idle' | 'queued' | 'running' | 'completed' | 'failed' | 'canceled'
 
