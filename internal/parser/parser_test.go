@@ -234,3 +234,37 @@ func TestParseHTMLCSSBackgroundImages(t *testing.T) {
 			result.Images, expectedImages)
 	}
 }
+
+
+func TestParseHTMLMetaPreviewImages(t *testing.T) {
+	html := `
+	<html>
+	<head>
+		<meta property="og:image" content="/images/og-cover.jpg">
+		<meta property="og:image:url" content="https://cdn.example.com/og-preview.png">
+		<meta name="twitter:image" content="../images/twitter-card.webp">
+		<meta property="OG:IMAGE" content="/images/og-cover.jpg">
+		<meta property="og:image" content="javascript:void(0)">
+		<meta name="twitter:image">
+	</head>
+	<body></body>
+	</html>
+	`
+
+	baseURL := "https://example.com/course/index.html"
+	result, err := ParseHTML(html, baseURL)
+	if err != nil {
+		t.Fatalf("解析 HTML 失败: %v", err)
+	}
+
+	expectedImages := []string{
+		"https://example.com/images/og-cover.jpg",
+		"https://cdn.example.com/og-preview.png",
+		"https://example.com/images/twitter-card.webp",
+	}
+
+	if !reflect.DeepEqual(result.Images, expectedImages) {
+		t.Errorf("Meta 预览图片提取错误:\n实际: %#v\n预期: %#v",
+			result.Images, expectedImages)
+	}
+}
