@@ -26,6 +26,7 @@ const (
 var (
 	ErrInvalidPageURL = errors.New("invalid page URL")
 	ErrPageTooLarge   = errors.New("page exceeds maximum response size")
+	ErrTooManyRedirects = errors.New("page exceeded the redirect limit")
 )
 
 // ProgressEvent describes a collection pipeline milestone or resource result.
@@ -71,6 +72,7 @@ type PageDiagnostics struct {
 	SizeBytes      int64  `json:"sizeBytes,omitempty"`
 	DurationMs      int64  `json:"durationMs"`
 	ParseDurationMs int64  `json:"parseDurationMs"`
+	RedirectCount    int    `json:"redirectCount,omitempty"`
 	Error           string `json:"error,omitempty"`
 	ErrorKind       string `json:"errorKind,omitempty"`
 }
@@ -281,10 +283,19 @@ func (c *Collector) fetchPage(ctx context.Context, rawURL string) (html, finalUR
 	request.Header.Set("User-Agent", c.userAgent)
 	request.Header.Set("Accept", "text/html,application/xhtml+xml")
 
-	response, requestErr := c.client.Do(request)
+	requestClient := *c.client
+	requestClient.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		diagnostics.RedirectCount = len(via)
+		diagnostics.FinalURL = next.URL.String()
+		if len(via) >= 10 {
+			return fmt.Errorf("%w: %s", ErrTooManyRedirects, next.URL.String())
+		}
+		return nil
+	}
+	response, requestErr := requestClient.Do(request)
 	if requestErr != nil {
 		err = fmt.Errorf("request webpage: %w", requestErr)
-		return "", "", diagnostics, err
+		return "", diagnostics.FinalURL, diagnostics, err
 	}
 	defer response.Body.Close()
 
@@ -331,6 +342,8 @@ func classifyPageError(err error) string {
 		return "timeout"
 	case errors.Is(err, ErrPageTooLarge):
 		return "too_large"
+	case errors.Is(err, ErrTooManyRedirects):
+		return "redirect_error"
 	}
 	var statusErr *PageHTTPError
 	if errors.As(err, &statusErr) {
