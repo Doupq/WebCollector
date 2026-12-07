@@ -290,7 +290,8 @@ onMounted(async () => {
             <div><span>重定向次数</span><strong>{{ pageDiagnostics.redirectCount ?? 0 }}</strong></div>
             <div><span>错误类型</span><strong>{{ pageErrorKindLabel(pageDiagnostics.errorKind) }}</strong></div>
           </div>
-          <div class="diagnostics-url"><span>最终网址</span><code>{{ pageDiagnostics.finalUrl || pageDiagnostics.url }}</code></div>
+          <div class="diagnostics-url"><span>请求网址</span><code>{{ pageDiagnostics.url }}</code></div>
+          <div class="diagnostics-url"><span>最终网址</span><code>{{ pageDiagnostics.finalUrl || '请求未完成' }}</code></div>
           <p v-if="pageDiagnostics.error" class="diagnostics-error">{{ pageDiagnostics.error }}</p>
         </section>
         <div v-if="isCancelling" class="notice-message">正在等待后端停止当前下载任务…</div>
