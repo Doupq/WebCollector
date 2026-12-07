@@ -306,6 +306,8 @@ func (b *BatchDownloader) downloadOne(ctx context.Context, resource Resource, im
 		}
 		if ctx.Err() != nil {
 			item.Status = BatchCanceled
+			item.Error = ctx.Err().Error()
+			item.ErrorKind = classifyError(ctx.Err())
 			return item
 		}
 		if attempt > b.retries || !isRetryable(err) {
