@@ -1,0 +1,163 @@
+package exporter
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Doupq/WebCollector/internal/collector"
+	"github.com/Doupq/WebCollector/internal/fetcher"
+	"github.com/Doupq/WebCollector/internal/parser"
+)
+
+func testResult(t *testing.T) *collector.CollectResult {
+	t.Helper()
+	root := t.TempDir()
+	imagePath := filepath.Join(root, "images", "cover image.jpg")
+	if err := os.MkdirAll(filepath.Dir(imagePath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(imagePath, []byte("image"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	return &collector.CollectResult{
+		SourceURL: "https://example.com/start",
+		PageURL:   "https://example.com/article",
+		OutputDir: root,
+		Page: &parser.PageData{
+			URL:         "https://example.com/article",
+			Title:       "示例文章 [测试]",
+			Description: "网页描述",
+			Text:        "这是正文内容。",
+			Links:       []string{"https://example.com/next"},
+			Images:      []string{"https://cdn.example.com/cover.jpg", "https://cdn.example.com/missing.jpg"},
+			Audios:      []string{"https://cdn.example.com/lesson.mp3"},
+		},
+		Downloads: &fetcher.BatchResult{
+			Total:     3,
+			Succeeded: 1,
+			Failed:    1,
+			Skipped:   1,
+			Items: []fetcher.BatchItemResult{
+				{
+					Resource: fetcher.Resource{URL: "https://cdn.example.com/cover.jpg", Type: fetcher.ResourceImage},
+					Status:   fetcher.BatchSucceeded,
+					Download: &fetcher.DownloadResult{URL: "https://cdn.example.com/cover.jpg", Path: imagePath, FileName: "cover image.jpg"},
+				},
+				{
+					Resource: fetcher.Resource{URL: "https://cdn.example.com/missing.jpg", Type: fetcher.ResourceImage},
+					Status:   fetcher.BatchFailed,
+					Error:    "HTTP 404",
+				},
+				{
+					Resource:    fetcher.Resource{URL: "https://cdn.example.com/lesson.mp3", Type: fetcher.ResourceAudio},
+					Status:      fetcher.BatchSkipped,
+					DuplicateOf: 2,
+				},
+			},
+		},
+		StartedAt:  time.Date(2026, 12, 7, 10, 0, 0, 0, time.Local),
+		FinishedAt: time.Date(2026, 12, 7, 10, 0, 5, 0, time.Local),
+	}
+}
+
+func TestMarkdownIncludesPageAndResourceResults(t *testing.T) {
+	result := testResult(t)
+	data, err := Markdown(result)
+	if err != nil {
+		t.Fatalf("Markdown() error = %v", err)
+	}
+	content := string(data)
+
+	for _, expected := range []string{
+		"# 示例文章 \\[测试\\]",
+		"## 正文",
+		"这是正文内容。",
+		"## 网页链接",
+		"https://example.com/next",
+		"images/cover image.jpg",
+		"下载失败：HTTP 404",
+		"重复资源，已跳过",
+		"## 下载统计",
+		"- 成功：1",
+	} {
+		if !strings.Contains(content, expected) {
+			t.Errorf("Markdown() does not contain %q\n%s", expected, content)
+		}
+	}
+	if strings.Contains(content, result.OutputDir) {
+		t.Errorf("Markdown() contains absolute output directory: %s", content)
+	}
+}
+
+func TestJSONProducesValidCollectionDocument(t *testing.T) {
+	data, err := JSON(testResult(t))
+	if err != nil {
+		t.Fatalf("JSON() error = %v", err)
+	}
+
+	var decoded map[string]any
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatalf("JSON output is invalid: %v", err)
+	}
+	if decoded["sourceUrl"] != "https://example.com/start" {
+		t.Errorf("sourceUrl = %v", decoded["sourceUrl"])
+	}
+	page, ok := decoded["page"].(map[string]any)
+	if !ok || page["title"] != "示例文章 [测试]" {
+		t.Errorf("page title was not preserved: %#v", decoded["page"])
+	}
+	downloads, ok := decoded["downloads"].(map[string]any)
+	if !ok || downloads["succeeded"] != float64(1) {
+		t.Errorf("download summary was not preserved: %#v", decoded["downloads"])
+	}
+}
+
+func TestSaveExportsAndDoesNotOverwrite(t *testing.T) {
+	result := testResult(t)
+	root := result.OutputDir
+
+	markdownPath := filepath.Join(root, "result.md")
+	if err := SaveMarkdown(result, markdownPath); err != nil {
+		t.Fatalf("SaveMarkdown() error = %v", err)
+	}
+	markdown, err := os.ReadFile(markdownPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(markdown), "示例文章") {
+		t.Fatalf("saved Markdown is incomplete: %s", markdown)
+	}
+	if err := SaveMarkdown(result, markdownPath); !errors.Is(err, os.ErrExist) {
+		t.Errorf("SaveMarkdown() overwrite error = %v, want os.ErrExist", err)
+	}
+
+	jsonPath := filepath.Join(root, "result.json")
+	if err := SaveJSON(result, jsonPath); err != nil {
+		t.Fatalf("SaveJSON() error = %v", err)
+	}
+	jsonData, err := os.ReadFile(jsonPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !json.Valid(jsonData) {
+		t.Fatalf("saved JSON is invalid: %s", jsonData)
+	}
+}
+
+func TestExportRejectsInvalidInput(t *testing.T) {
+	if _, err := Markdown(nil); !errors.Is(err, ErrInvalidResult) {
+		t.Errorf("Markdown(nil) error = %v", err)
+	}
+	if _, err := JSON(&collector.CollectResult{}); !errors.Is(err, ErrInvalidResult) {
+		t.Errorf("JSON(empty result) error = %v", err)
+	}
+	if err := SaveJSON(testResult(t), " "); err == nil {
+		t.Error("SaveJSON() with empty path should fail")
+	}
+}
