@@ -71,12 +71,24 @@ func (s *CollectionService) GetDefaultOutputDir() (string, error) {
 // Collect fetches a webpage, downloads its images/audio, and writes a portable
 // index.md + result.json bundle. outputRoot may be empty to use the default folder.
 func (s *CollectionService) Collect(pageURL, outputRoot string) (*CollectionResponse, error) {
+	return s.collectContext(context.Background(), pageURL, outputRoot)
+}
+
+// collectContext is the context-aware implementation shared by synchronous and
+// asynchronous collection entry points.
+func (s *CollectionService) collectContext(ctx context.Context, pageURL, outputRoot string) (*CollectionResponse, error) {
 	if s == nil || s.collector == nil {
 		return nil, errors.New("collection service is not initialized")
+	}
+	if ctx == nil {
+		ctx = context.Background()
 	}
 	pageURL = strings.TrimSpace(pageURL)
 	if pageURL == "" {
 		return nil, collector.ErrInvalidPageURL
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 
 	outputRoot = strings.TrimSpace(outputRoot)
@@ -94,21 +106,30 @@ func (s *CollectionService) Collect(pageURL, outputRoot string) (*CollectionResp
 	if err := os.MkdirAll(outputRoot, 0o755); err != nil {
 		return nil, fmt.Errorf("create output root: %w", err)
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	collectionDir, err := os.MkdirTemp(outputRoot, collectionFolderPrefix(pageURL)+"-*")
 	if err != nil {
 		return nil, fmt.Errorf("create collection directory: %w", err)
 	}
+	cleanup := func() { _ = os.RemoveAll(collectionDir) }
 
-	result, err := s.collector.Collect(context.Background(), collector.CollectRequest{
+	result, err := s.collector.Collect(ctx, collector.CollectRequest{
 		URL:       pageURL,
 		OutputDir: collectionDir,
 	})
 	if err != nil {
-		_ = os.Remove(collectionDir)
+		cleanup()
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		cleanup()
 		return nil, err
 	}
 	if err := exporter.SaveBundle(result); err != nil {
+		cleanup()
 		return nil, fmt.Errorf("save collection bundle: %w", err)
 	}
 
