@@ -93,6 +93,23 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 		}
 	})
 
+	// 提取 Open Graph 和 Twitter Card 中声明的预览图片。
+	doc.Find("meta").Each(func(_ int, s *goquery.Selection) {
+		property, _ := s.Attr("property")
+		name, _ := s.Attr("name")
+		key := strings.ToLower(strings.TrimSpace(property))
+		if key == "" {
+			key = strings.ToLower(strings.TrimSpace(name))
+		}
+
+		switch key {
+		case "og:image", "og:image:url", "twitter:image":
+			if content, exists := s.Attr("content"); exists {
+				addResourceURLs(&result.Images, pageURL, content)
+			}
+		}
+	})
+
 	// 提取 CSS 内联样式和 style 标签中的背景图片。
 	for _, css := range cssContents {
 		addCSSURLs(&result.Images, pageURL, css)
