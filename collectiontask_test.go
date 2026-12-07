@@ -117,6 +117,11 @@ func TestCancelCollectionStopsInFlightRequestAndCleansOutput(t *testing.T) {
 	if canceled.FinishedAt.IsZero() {
 		t.Error("canceled task has no finish time")
 	}
+	if canceled.PageDiagnostics == nil ||
+		canceled.PageDiagnostics.ErrorKind != "canceled" ||
+		canceled.PageDiagnostics.Stage != "page_fetch" {
+		t.Errorf("canceled task should retain page diagnostics: %#v", canceled.PageDiagnostics)
+	}
 	entries, err := os.ReadDir(outputRoot)
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatalf("ReadDir(outputRoot) error = %v", err)
@@ -151,6 +156,29 @@ func TestCollectionTaskReportsFailureAndUnknownTask(t *testing.T) {
 	}
 	if _, err := service.CancelCollectionTask("missing-task"); err == nil {
 		t.Error("CancelCollectionTask() expected error for unknown task")
+	}
+}
+
+func TestCollectionTaskReportsPageTimeoutDiagnostics(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	service := newCollectionService(collector.Config{
+		PageTimeout: 25 * time.Millisecond,
+		Download: fetcher.Config{},
+		Batch: fetcher.BatchConfig{Retries: -1},
+	})
+	started, err := service.StartCollection(server.URL, t.TempDir())
+	if err != nil {
+		t.Fatalf("StartCollection() error = %v", err)
+	}
+	failed := waitForTaskStatus(t, service, started.ID, CollectionTaskFailed)
+	if failed.PageDiagnostics == nil ||
+		failed.PageDiagnostics.ErrorKind != "timeout" ||
+		failed.PageDiagnostics.Stage != "page_fetch" {
+		t.Errorf("timed out task should expose page diagnostics: %#v", failed.PageDiagnostics)
 	}
 }
 
