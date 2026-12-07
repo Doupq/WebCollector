@@ -218,7 +218,22 @@ func writeResources(output *bytes.Buffer, result *collector.CollectResult, resou
 		default:
 			fmt.Fprintf(output, "- %s（下载失败：%s）\n", resourceURL, escapeMarkdown(item.Error))
 		}
+		writeItemDiagnostics(output, item)
 	}
+}
+
+func writeItemDiagnostics(output *bytes.Buffer, item fetcher.BatchItemResult) {
+	if item.Attempts == 0 && item.DurationMs == 0 && item.HTTPStatusCode == 0 {
+		return
+	}
+	fmt.Fprintf(output, "  - 诊断：尝试 %d 次，耗时 %d ms", item.Attempts, item.DurationMs)
+	if item.HTTPStatusCode > 0 {
+		fmt.Fprintf(output, "，HTTP %d", item.HTTPStatusCode)
+	}
+	if item.ErrorKind != "" {
+		fmt.Fprintf(output, "，错误类型：%s", item.ErrorKind)
+	}
+	output.WriteString("\n")
 }
 
 func relativeResourcePath(outputDir, resourcePath string) string {
