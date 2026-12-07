@@ -46,9 +46,11 @@ type CollectionResponse struct {
 
 // CollectionService exposes the collection pipeline to the Wails frontend.
 type CollectionService struct {
-	collector *collector.Collector
-	tasksMu   sync.RWMutex
-	tasks     map[string]*collectionTask
+	collector      *collector.Collector
+	tasksMu        sync.RWMutex
+	tasks          map[string]*collectionTask
+	progressMu     sync.RWMutex
+	progressEmitter func(CollectionProgressEvent)
 }
 
 // NewCollectionService creates the desktop collection service with default settings.
@@ -120,9 +122,11 @@ func (s *CollectionService) collectContext(ctx context.Context, pageURL, outputR
 	}
 	cleanup := func() { _ = os.RemoveAll(collectionDir) }
 
-	result, err := s.collector.Collect(ctx, collector.CollectRequest{
+	result, err := s.collector.CollectWithProgress(ctx, collector.CollectRequest{
 		URL:       pageURL,
 		OutputDir: collectionDir,
+	}, func(progress collector.ProgressEvent) {
+		s.emitProgress(ctx, pageURL, progress)
 	})
 	if err != nil {
 		cleanup()
