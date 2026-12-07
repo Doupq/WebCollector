@@ -122,6 +122,46 @@ func SaveMarkdown(result *collector.CollectResult, outputPath string) error {
 	return writeNewFile(outputPath, data)
 }
 
+// SaveBundle writes index.md and result.json into the collection directory.
+// It refuses to overwrite either file and removes index.md if JSON creation fails.
+func SaveBundle(result *collector.CollectResult) error {
+	if err := validateResult(result); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(result.OutputDir, 0o755); err != nil {
+		return fmt.Errorf("create collection output directory: %w", err)
+	}
+	for _, dir := range []string{result.ImageDir, result.AudioDir} {
+		if strings.TrimSpace(dir) != "" {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return fmt.Errorf("create resource directory %q: %w", dir, err)
+			}
+		}
+	}
+
+	markdownPath := filepath.Join(result.OutputDir, "index.md")
+	jsonPath := filepath.Join(result.OutputDir, "result.json")
+	if _, err := os.Lstat(markdownPath); err == nil {
+		return fmt.Errorf("create export file %q: %w", markdownPath, os.ErrExist)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("check export file %q: %w", markdownPath, err)
+	}
+	if _, err := os.Lstat(jsonPath); err == nil {
+		return fmt.Errorf("create export file %q: %w", jsonPath, os.ErrExist)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("check export file %q: %w", jsonPath, err)
+	}
+
+	if err := SaveMarkdown(result, markdownPath); err != nil {
+		return err
+	}
+	if err := SaveJSON(result, jsonPath); err != nil {
+		_ = os.Remove(markdownPath)
+		return err
+	}
+	return nil
+}
+
 func validateResult(result *collector.CollectResult) error {
 	if result == nil || result.Page == nil {
 		return ErrInvalidResult
@@ -162,7 +202,14 @@ func writeResources(output *bytes.Buffer, result *collector.CollectResult, resou
 				continue
 			}
 			relativePath := relativeResourcePath(result.OutputDir, item.Download.Path)
-			fmt.Fprintf(output, "- `%s`（下载成功）\n", relativePath)
+			switch resourceType {
+			case fetcher.ResourceImage:
+				fmt.Fprintf(output, "- ![图片](<%s>)（下载成功）\n", relativePath)
+			case fetcher.ResourceAudio:
+				fmt.Fprintf(output, "- [播放音频](<%s>)（下载成功）\n", relativePath)
+			default:
+				fmt.Fprintf(output, "- %s（下载成功）\n", relativePath)
+			}
 			fmt.Fprintf(output, "  - 来源：%s\n", resourceURL)
 		case fetcher.BatchSkipped:
 			fmt.Fprintf(output, "- %s（重复资源，已跳过；首次索引：%d）\n", resourceURL, item.DuplicateOf)
