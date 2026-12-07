@@ -85,6 +85,8 @@ func NewBatchDownloader(downloader *Downloader, config BatchConfig) *BatchDownlo
 	}
 	if config.Retries < 0 {
 		config.Retries = 0
+	} else if config.Retries == 0 {
+		config.Retries = 2
 	}
 	if config.RetryDelay < 0 {
 		config.RetryDelay = 0
