@@ -40,8 +40,8 @@ func TestCollectionServiceCollectCreatesPortableBundle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Collect() error = %v", err)
 	}
-	if response.Result == nil || response.Result.Page.Title != "日语课程" {
-		t.Fatalf("unexpected collection result: %#v", response.Result)
+	if response.Page.Title != "日语课程" {
+		t.Fatalf("unexpected collection result: %#v", response.Page)
 	}
 	if response.OutputDir == outputRoot || !strings.HasPrefix(response.OutputDir, outputRoot) {
 		t.Fatalf("collection should have its own directory under output root: %q", response.OutputDir)
