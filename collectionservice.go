@@ -13,13 +13,34 @@ import (
 	"github.com/Doupq/WebCollector/internal/exporter"
 )
 
+// CollectionPage is the frontend-friendly subset of parsed webpage data.
+type CollectionPage struct {
+	URL         string   `json:"url"`
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Text        string   `json:"text"`
+	Links       []string `json:"links"`
+	Images      []string `json:"images"`
+	Audios      []string `json:"audios"`
+}
+
+// CollectionDownloadSummary contains aggregate resource download counts.
+type CollectionDownloadSummary struct {
+	Total     int `json:"total"`
+	Succeeded int `json:"succeeded"`
+	Failed    int `json:"failed"`
+	Canceled  int `json:"canceled"`
+	Skipped   int `json:"skipped"`
+}
+
 // CollectionResponse is the desktop-facing result returned after a collection
 // and its Markdown/JSON bundle have been written successfully.
 type CollectionResponse struct {
-	Result       *collector.CollectResult `json:"result"`
-	OutputDir    string                  `json:"outputDir"`
-	MarkdownPath string                  `json:"markdownPath"`
-	JSONPath     string                  `json:"jsonPath"`
+	Page         CollectionPage            `json:"page"`
+	Downloads    CollectionDownloadSummary `json:"downloads"`
+	OutputDir    string                    `json:"outputDir"`
+	MarkdownPath string                    `json:"markdownPath"`
+	JSONPath     string                    `json:"jsonPath"`
 }
 
 // CollectionService exposes the collection pipeline to the Wails frontend.
@@ -91,12 +112,30 @@ func (s *CollectionService) Collect(pageURL, outputRoot string) (*CollectionResp
 		return nil, fmt.Errorf("save collection bundle: %w", err)
 	}
 
-	return &CollectionResponse{
-		Result:       result,
+	response := &CollectionResponse{
+		Page: CollectionPage{
+			URL:         result.Page.URL,
+			Title:       result.Page.Title,
+			Description: result.Page.Description,
+			Text:        result.Page.Text,
+			Links:       result.Page.Links,
+			Images:      result.Page.Images,
+			Audios:      result.Page.Audios,
+		},
 		OutputDir:    collectionDir,
 		MarkdownPath: filepath.Join(collectionDir, "index.md"),
 		JSONPath:     filepath.Join(collectionDir, "result.json"),
-	}, nil
+	}
+	if result.Downloads != nil {
+		response.Downloads = CollectionDownloadSummary{
+			Total:     result.Downloads.Total,
+			Succeeded: result.Downloads.Succeeded,
+			Failed:    result.Downloads.Failed,
+			Canceled:  result.Downloads.Canceled,
+			Skipped:   result.Downloads.Skipped,
+		}
+	}
+	return response, nil
 }
 
 func collectionFolderPrefix(rawURL string) string {
