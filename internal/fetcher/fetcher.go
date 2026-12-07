@@ -52,6 +52,21 @@ func (e *HTTPStatusError) Error() string {
 	return fmt.Sprintf("unexpected HTTP status: %s", e.Status)
 }
 
+ // HTTPResponseError attaches the successful HTTP response status to a
+ // resource validation or processing error.
+type HTTPResponseError struct {
+	StatusCode int
+	Err        error
+}
+
+func (e *HTTPResponseError) Error() string {
+	return e.Err.Error()
+}
+
+func (e *HTTPResponseError) Unwrap() error {
+	return e.Err
+}
+
 // DownloadResult describes a successfully saved resource.
 type DownloadResult struct {
 	URL            string `json:"url"`
@@ -165,7 +180,7 @@ func (d *Downloader) download(ctx context.Context, rawURL string, destDir string
 	}
 	if expected != "" {
 		if err := validateDownloadedContent(tempPath, contentType, expected); err != nil {
-			return nil, err
+			return nil, &HTTPResponseError{StatusCode: response.StatusCode, Err: err}
 		}
 	}
 
