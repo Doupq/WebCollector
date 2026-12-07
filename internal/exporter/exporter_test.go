@@ -82,7 +82,8 @@ func TestMarkdownIncludesPageAndResourceResults(t *testing.T) {
 		"这是正文内容。",
 		"## 网页链接",
 		"https://example.com/next",
-		"images/cover image.jpg",
+		"![图片](<images/cover image.jpg>)",
+		"[播放音频](<audio/lesson.mp3>)",
 		"下载失败：HTTP 404",
 		"重复资源，已跳过",
 		"## 下载统计",
@@ -168,6 +169,65 @@ func TestSaveExportsAndDoesNotOverwrite(t *testing.T) {
 	}
 	if !json.Valid(jsonData) {
 		t.Fatalf("saved JSON is invalid: %s", jsonData)
+	}
+}
+
+func TestSaveBundleCreatesPortableCollectionDirectory(t *testing.T) {
+	result := testResult(t)
+	root := result.OutputDir
+
+	if err := SaveBundle(result); err != nil {
+		t.Fatalf("SaveBundle() error = %v", err)
+	}
+
+	for _, relative := range []string{
+		"index.md",
+		"result.json",
+		"images",
+		"audio",
+	} {
+		info, err := os.Stat(filepath.Join(root, relative))
+		if err != nil {
+			t.Errorf("expected collection entry %q: %v", relative, err)
+			continue
+		}
+		if relative == "images" || relative == "audio" {
+			if !info.IsDir() {
+				t.Errorf("%q should be a directory", relative)
+			}
+		} else if info.IsDir() {
+			t.Errorf("%q should be a file", relative)
+		}
+	}
+
+	markdown, err := os.ReadFile(filepath.Join(root, "index.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(markdown), "![图片](<images/cover image.jpg>)") {
+		t.Errorf("bundle Markdown does not embed local image: %s", markdown)
+	}
+	if !strings.Contains(string(markdown), "[播放音频](<audio/lesson.mp3>)") {
+		t.Errorf("bundle Markdown does not link local audio: %s", markdown)
+	}
+
+	if err := SaveBundle(result); !errors.Is(err, os.ErrExist) {
+		t.Errorf("SaveBundle() should refuse to overwrite existing exports, got %v", err)
+	}
+}
+
+func TestSaveBundleDoesNotCreatePartialMarkdownWhenJSONExists(t *testing.T) {
+	result := testResult(t)
+	jsonPath := filepath.Join(result.OutputDir, "result.json")
+	if err := os.WriteFile(jsonPath, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SaveBundle(result); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("SaveBundle() error = %v, want os.ErrExist", err)
+	}
+	if _, err := os.Stat(filepath.Join(result.OutputDir, "index.md")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("index.md should not be created after pre-existing JSON: %v", err)
 	}
 }
 
