@@ -6,6 +6,7 @@ import type {
   CollectionProgressEvent,
   CollectionResponse,
   CollectionTaskInfo,
+  PageDiagnostics,
 } from '../bindings/github.com/Doupq/WebCollector/models'
 
 type TaskStatus = 'idle' | 'queued' | 'running' | 'completed' | 'failed' | 'canceled'
@@ -17,6 +18,7 @@ const taskID = ref('')
 const taskStatus = ref<TaskStatus>('idle')
 const taskError = ref('')
 const result = ref<CollectionResponse | null>(null)
+const pageDiagnostics = ref<PageDiagnostics | null>(null)
 const isCancelling = ref(false)
 const pageFetchDone = ref(false)
 const pageParseDone = ref(false)
@@ -45,12 +47,36 @@ const statusLabel = computed(() => ({
 }[taskStatus.value]))
 const statusClass = computed(() => 'status-' + taskStatus.value)
 
+function pageStageLabel(stage: string) {
+  return ({
+    validation: '网址校验',
+    page_fetch: '网页请求',
+    page_parse: '网页解析',
+    completed: '采集完成',
+  } as Record<string, string>)[stage] || stage
+}
+
+function pageErrorKindLabel(kind?: string) {
+  if (!kind) return '无'
+  return ({
+    invalid_url: '网址无效',
+    timeout: '请求超时',
+    canceled: '请求已取消',
+    too_large: '网页超过大小限制',
+    http_error: 'HTTP 状态异常',
+    redirect_error: '重定向异常',
+    network_error: '网络连接异常',
+    parse_error: '网页解析失败',
+  } as Record<string, string>)[kind] || kind
+}
+
 function resetProgress() {
   pageFetchDone.value = false
   pageParseDone.value = false
   downloadProgress.value = { total: 0, completed: 0, succeeded: 0, failed: 0, canceled: 0, skipped: 0 }
   resourceEvents.value = {}
   result.value = null
+  pageDiagnostics.value = null
   taskError.value = ''
   latestMessage.value = '正在创建采集任务'
 }
@@ -59,7 +85,11 @@ function applyTaskInfo(info: CollectionTaskInfo | null) {
   if (!info) return
   taskStatus.value = info.status as TaskStatus
   if (info.error) taskError.value = info.error
-  if (info.result) result.value = info.result
+  if (info.pageDiagnostics) pageDiagnostics.value = info.pageDiagnostics
+  if (info.result) {
+    result.value = info.result
+    pageDiagnostics.value = info.result.pageDiagnostics ?? pageDiagnostics.value
+  }
   isCancelling.value = false
 }
 
@@ -249,6 +279,20 @@ onMounted(async () => {
         </div>
         <div class="live-message"><span class="pulse-dot" :class="{ 'pulse-off': !isBusy }"></span>{{ latestMessage }}</div>
         <div v-if="taskError" class="error-message">{{ taskError }}</div>
+        <section v-if="pageDiagnostics" class="page-diagnostics">
+          <div class="diagnostics-heading"><strong>页面诊断信息</strong><span>{{ pageStageLabel(pageDiagnostics.stage) }}</span></div>
+          <div class="diagnostics-grid">
+            <div><span>HTTP 状态码</span><strong>{{ pageDiagnostics.httpStatusCode ?? '—' }}</strong></div>
+            <div><span>Content-Type</span><strong>{{ pageDiagnostics.contentType || '—' }}</strong></div>
+            <div><span>响应大小</span><strong>{{ pageDiagnostics.sizeBytes != null ? pageDiagnostics.sizeBytes.toLocaleString() + ' bytes' : '—' }}</strong></div>
+            <div><span>请求耗时</span><strong>{{ pageDiagnostics.durationMs }} ms</strong></div>
+            <div><span>解析耗时</span><strong>{{ pageDiagnostics.parseDurationMs }} ms</strong></div>
+            <div><span>重定向次数</span><strong>{{ pageDiagnostics.redirectCount ?? 0 }}</strong></div>
+            <div><span>错误类型</span><strong>{{ pageErrorKindLabel(pageDiagnostics.errorKind) }}</strong></div>
+          </div>
+          <div class="diagnostics-url"><span>最终网址</span><code>{{ pageDiagnostics.finalUrl || pageDiagnostics.url }}</code></div>
+          <p v-if="pageDiagnostics.error" class="diagnostics-error">{{ pageDiagnostics.error }}</p>
+        </section>
         <div v-if="isCancelling" class="notice-message">正在等待后端停止当前下载任务…</div>
       </section>
 
