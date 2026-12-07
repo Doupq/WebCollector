@@ -329,7 +329,7 @@ func TestParseHTMLEmbeddedAudioURLs(t *testing.T) {
 			};
 		</script>
 		<script type="application/ld+json">
-			{"contentUrl":"https://cdn.example.com/structured/audio.m4a"}
+			{"@context":"https://schema.org","url":"https://example.com/lesson","contentUrl":"https://cdn.example.com/structured/audio.m4a"}
 		</script>
 	</head>
 	<body>
