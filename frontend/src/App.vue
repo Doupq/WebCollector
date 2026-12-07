@@ -32,6 +32,9 @@ const progressPercent = computed(() => {
 })
 const imageItems = computed(() => Object.values(resourceEvents.value).filter(item => item.type === 'image'))
 const audioItems = computed(() => Object.values(resourceEvents.value).filter(item => item.type === 'audio'))
+const linkCount = computed(() => result.value?.page.links?.length ?? 0)
+const pageImageCount = computed(() => result.value?.page.images?.length ?? 0)
+const pageAudioCount = computed(() => result.value?.page.audios?.length ?? 0)
 const statusLabel = computed(() => ({
   idle: '尚未开始',
   queued: '等待执行',
@@ -260,8 +263,8 @@ onMounted(async () => {
         </div>
         <p v-if="result.page.description" class="result-description">{{ result.page.description }}</p>
         <div class="result-counts">
-          <span>链接 <b>{{ result.page.links?.length ?? 0 }}</b></span><span>图片 <b>{{ result.page.images?.length ?? 0 }}</b></span>
-          <span>音频 <b>{{ result.page.audios?.length ?? 0 }}</b></span><span>下载成功 <b>{{ result.downloads.succeeded }}</b></span>
+          <span>链接 <b>{{ linkCount }}</b></span><span>图片 <b>{{ pageImageCount }}</b></span>
+          <span>音频 <b>{{ pageAudioCount }}</b></span><span>下载成功 <b>{{ result.downloads.succeeded }}</b></span>
         </div>
         <div class="result-paths">
           <div class="path-row"><span>结果目录</span><code>{{ result.outputDir }}</code><button type="button" @click="openPath(result.outputDir)">打开</button></div>
