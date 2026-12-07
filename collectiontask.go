@@ -1,0 +1,148 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+)
+
+type CollectionTaskStatus string
+
+const (
+	CollectionTaskQueued    CollectionTaskStatus = "queued"
+	CollectionTaskRunning   CollectionTaskStatus = "running"
+	CollectionTaskCompleted CollectionTaskStatus = "completed"
+	CollectionTaskFailed    CollectionTaskStatus = "failed"
+	CollectionTaskCanceled  CollectionTaskStatus = "canceled"
+)
+
+// CollectionTaskInfo is a snapshot of an asynchronous collection task.
+type CollectionTaskInfo struct {
+	ID         string               `json:"id"`
+	URL        string               `json:"url"`
+	Status     CollectionTaskStatus `json:"status"`
+	CreatedAt  time.Time            `json:"createdAt"`
+	StartedAt  time.Time            `json:"startedAt"`
+	FinishedAt time.Time            `json:"finishedAt"`
+	Result     *CollectionResponse  `json:"result,omitempty"`
+	Error      string               `json:"error,omitempty"`
+}
+
+type collectionTask struct {
+	info   CollectionTaskInfo
+	cancel context.CancelFunc
+}
+
+// StartCollection starts a collection in the background and immediately
+// returns its task ID and initial state.
+func (s *CollectionService) StartCollection(pageURL, outputRoot string) (*CollectionTaskInfo, error) {
+	if s == nil || s.collector == nil {
+		return nil, errors.New("collection service is not initialized")
+	}
+	pageURL = strings.TrimSpace(pageURL)
+	if pageURL == "" {
+		return nil, errors.New("page URL is empty")
+	}
+
+	id, err := newCollectionTaskID()
+	if err != nil {
+		return nil, fmt.Errorf("create collection task ID: %w", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	task := &collectionTask{
+		info: CollectionTaskInfo{
+			ID:        id,
+			URL:       pageURL,
+			Status:    CollectionTaskQueued,
+			CreatedAt: time.Now(),
+		},
+		cancel: cancel,
+	}
+
+	s.tasksMu.Lock()
+	if s.tasks == nil {
+		s.tasks = make(map[string]*collectionTask)
+	}
+	s.tasks[id] = task
+	s.tasksMu.Unlock()
+
+	go s.runCollectionTask(ctx, task, outputRoot)
+	info := task.info
+	return &info, nil
+}
+
+// GetCollectionTask returns the latest snapshot for a task.
+func (s *CollectionService) GetCollectionTask(taskID string) (*CollectionTaskInfo, error) {
+	if s == nil {
+		return nil, errors.New("collection service is not initialized")
+	}
+	s.tasksMu.RLock()
+	task, exists := s.tasks[strings.TrimSpace(taskID)]
+	if !exists {
+		s.tasksMu.RUnlock()
+		return nil, fmt.Errorf("collection task %q not found", taskID)
+	}
+	info := task.info
+	s.tasksMu.RUnlock()
+	return &info, nil
+}
+
+// CancelCollectionTask requests cancellation. Repeated cancellation is safe;
+// completed or failed tasks are returned unchanged.
+func (s *CollectionService) CancelCollectionTask(taskID string) (*CollectionTaskInfo, error) {
+	if s == nil {
+		return nil, errors.New("collection service is not initialized")
+	}
+	s.tasksMu.RLock()
+	task, exists := s.tasks[strings.TrimSpace(taskID)]
+	s.tasksMu.RUnlock()
+	if !exists {
+		return nil, fmt.Errorf("collection task %q not found", taskID)
+	}
+
+	s.tasksMu.Lock()
+	if task.info.Status == CollectionTaskQueued || task.info.Status == CollectionTaskRunning {
+		task.cancel()
+	}
+	info := task.info
+	s.tasksMu.Unlock()
+	return &info, nil
+}
+
+func (s *CollectionService) runCollectionTask(ctx context.Context, task *collectionTask, outputRoot string) {
+	s.tasksMu.Lock()
+	task.info.Status = CollectionTaskRunning
+	task.info.StartedAt = time.Now()
+	s.tasksMu.Unlock()
+
+	result, err := s.collectContext(ctx, task.info.URL, outputRoot)
+
+	s.tasksMu.Lock()
+	switch {
+	case ctx.Err() != nil:
+		task.info.Status = CollectionTaskCanceled
+	case err != nil:
+		task.info.Status = CollectionTaskFailed
+		task.info.Error = err.Error()
+	default:
+		task.info.Status = CollectionTaskCompleted
+		task.info.Result = result
+	}
+	task.info.FinishedAt = time.Now()
+	infoCancel := task.cancel
+	s.tasksMu.Unlock()
+	infoCancel()
+}
+
+func newCollectionTaskID() (string, error) {
+	var bytes [16]byte
+	if _, err := rand.Read(bytes[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(bytes[:]), nil
+}
