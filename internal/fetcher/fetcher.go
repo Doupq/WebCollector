@@ -41,6 +41,16 @@ type Downloader struct {
 	userAgent string
 }
 
+// HTTPStatusError reports a non-success HTTP response.
+type HTTPStatusError struct {
+	StatusCode int
+	Status     string
+}
+
+func (e *HTTPStatusError) Error() string {
+	return fmt.Sprintf("unexpected HTTP status: %s", e.Status)
+}
+
 // DownloadResult describes a successfully saved resource.
 type DownloadResult struct {
 	URL         string `json:"url"`
@@ -105,7 +115,7 @@ func (d *Downloader) Download(ctx context.Context, rawURL string, destDir string
 	defer response.Body.Close()
 
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return nil, fmt.Errorf("unexpected HTTP status: %s", response.Status)
+		return nil, &HTTPStatusError{StatusCode: response.StatusCode, Status: response.Status}
 	}
 	if response.ContentLength > d.maxBytes {
 		return nil, fmt.Errorf("%w: limit is %d bytes", ErrTooLarge, d.maxBytes)
