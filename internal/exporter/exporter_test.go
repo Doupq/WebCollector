@@ -96,7 +96,8 @@ func TestMarkdownIncludesPageAndResourceResults(t *testing.T) {
 }
 
 func TestJSONProducesValidCollectionDocument(t *testing.T) {
-	data, err := JSON(testResult(t))
+	result := testResult(t)
+	data, err := JSON(result)
 	if err != nil {
 		t.Fatalf("JSON() error = %v", err)
 	}
@@ -115,6 +116,21 @@ func TestJSONProducesValidCollectionDocument(t *testing.T) {
 	downloads, ok := decoded["downloads"].(map[string]any)
 	if !ok || downloads["succeeded"] != float64(1) {
 		t.Errorf("download summary was not preserved: %#v", decoded["downloads"])
+	}
+	items, ok := downloads["items"].([]any)
+	if !ok || len(items) == 0 {
+		t.Fatalf("download items were not preserved: %#v", downloads["items"])
+	}
+	firstItem, ok := items[0].(map[string]any)
+	if !ok {
+		t.Fatalf("first download item has unexpected type: %#v", items[0])
+	}
+	download, ok := firstItem["download"].(map[string]any)
+	if !ok || download["path"] != "images/cover image.jpg" {
+		t.Errorf("JSON download path should be relative: %#v", firstItem["download"])
+	}
+	if strings.Contains(string(data), result.OutputDir) {
+		t.Errorf("JSON output contains an absolute collection directory")
 	}
 }
 
