@@ -113,6 +113,12 @@ func TestCollectRejectsInvalidRequest(t *testing.T) {
 			if test.want != nil && !errors.Is(err, test.want) {
 				t.Fatalf("expected error %v, got %v", test.want, err)
 			}
+			if test.want == ErrInvalidPageURL {
+				var pageErr *PageCollectionError
+				if !errors.As(err, &pageErr) || pageErr.Diagnostics.ErrorKind != "invalid_url" {
+					t.Errorf("invalid page URL should include structured diagnostics: %v", err)
+				}
+			}
 			if test.want == nil && (err == nil || err.Error() != "output directory is empty") {
 				t.Fatalf("expected empty output directory error, got %v", err)
 			}
