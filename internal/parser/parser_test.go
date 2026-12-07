@@ -268,3 +268,49 @@ func TestParseHTMLMetaPreviewImages(t *testing.T) {
 			result.Images, expectedImages)
 	}
 }
+
+
+func TestParseHTMLPreloadedResources(t *testing.T) {
+	html := `
+	<html>
+	<head>
+		<link rel="preload" as="image" href="/images/preload-cover.jpg">
+		<link rel="preload" as="audio" href="../audio/preload.mp3">
+		<link rel="prefetch" as="image" href="https://cdn.example.com/next.webp">
+		<link rel="prefetch" as="audio" href="/audio/next.ogg">
+		<link rel="preload" as="image" href="/images/preload-cover.jpg">
+		<link rel="preload" as="font" href="/fonts/site.woff2">
+		<link rel="stylesheet" href="/css/site.css">
+		<link rel="preload" as="image" imagesrcset="/images/retina-1x.jpg 1x, /images/retina-2x.jpg 2x">
+		<link rel="preload" as="script" href="/js/app.js">
+	</head>
+	<body></body>
+	</html>
+	`
+
+	baseURL := "https://example.com/course/index.html"
+	result, err := ParseHTML(html, baseURL)
+	if err != nil {
+		t.Fatalf("解析 HTML 失败: %v", err)
+	}
+
+	expectedImages := []string{
+		"https://example.com/images/preload-cover.jpg",
+		"https://cdn.example.com/next.webp",
+		"https://example.com/images/retina-1x.jpg",
+		"https://example.com/images/retina-2x.jpg",
+	}
+	if !reflect.DeepEqual(result.Images, expectedImages) {
+		t.Errorf("预加载图片提取错误:\n实际: %#v\n预期: %#v",
+			result.Images, expectedImages)
+	}
+
+	expectedAudios := []string{
+		"https://example.com/audio/preload.mp3",
+		"https://example.com/audio/next.ogg",
+	}
+	if !reflect.DeepEqual(result.Audios, expectedAudios) {
+		t.Errorf("预加载音频提取错误:\n实际: %#v\n预期: %#v",
+			result.Audios, expectedAudios)
+	}
+}
