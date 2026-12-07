@@ -104,11 +104,11 @@ func TestCollectionTaskEmitsLiveProgressEvents(t *testing.T) {
 	})
 	mux.HandleFunc("/image.png", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = io.WriteString(w, "image")
+		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nimage"))
 	})
 	mux.HandleFunc("/audio.mp3", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "audio/mpeg")
-		_, _ = io.WriteString(w, "audio")
+		_, _ = w.Write([]byte("ID3\x04\x00\x00audio"))
 	})
 	server := httptest.NewServer(mux)
 	defer server.Close()
