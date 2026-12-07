@@ -386,3 +386,26 @@ func TestParseHTMLPrefersMainContentAndPreservesStructure(t *testing.T) {
 		}
 	}
 }
+
+
+func TestParseHTMLRemovesPlayerControlLabels(t *testing.T) {
+	html := `
+	<html><body><main>
+		<h1>Japanese greetings</h1>
+		<ul>
+			<li><button>Play from sentence1</button> おはようございます。 Good morning.</li>
+			<li>Play from sentence2 こんにちは。 Hello.</li>
+			<li>Please play from sentence1 when ready.</li>
+		</ul>
+	</main></body></html>`
+
+	result, err := ParseHTML(html, "https://example.com/lesson")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+
+	expected := "# Japanese greetings\n\n- おはようございます。 Good morning.\n\n- こんにちは。 Hello.\n\n- Please play from sentence1 when ready."
+	if result.Text != expected {
+		t.Fatalf("player labels were not cleaned correctly:\n got: %q\nwant: %q", result.Text, expected)
+	}
+}
