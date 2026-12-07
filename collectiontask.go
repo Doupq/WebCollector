@@ -126,19 +126,23 @@ func (s *CollectionService) runCollectionTask(parentCtx context.Context, task *c
 	s.emitTaskStatus(info)
 
 	result, err := s.collectContext(ctx, pageURL, outputRoot)
+	var pageDiagnostics *collector.PageDiagnostics
+	var pageErr *collector.PageCollectionError
+	if errors.As(err, &pageErr) {
+		diagnostics := pageErr.Diagnostics
+		pageDiagnostics = &diagnostics
+	}
 
 	s.tasksMu.Lock()
+	if pageDiagnostics != nil {
+		task.info.PageDiagnostics = pageDiagnostics
+	}
 	switch {
 	case ctx.Err() != nil:
 		task.info.Status = CollectionTaskCanceled
 	case err != nil:
 		task.info.Status = CollectionTaskFailed
 		task.info.Error = err.Error()
-		var pageErr *collector.PageCollectionError
-		if errors.As(err, &pageErr) {
-			diagnostics := pageErr.Diagnostics
-			task.info.PageDiagnostics = &diagnostics
-		}
 	default:
 		task.info.Status = CollectionTaskCompleted
 		task.info.Result = result
