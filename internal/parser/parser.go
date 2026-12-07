@@ -267,8 +267,12 @@ func containsString(items []string, target string) bool {
 	return false
 }
 
+var playerControlLabelPattern = regexp.MustCompile(`(?i)^play\s+from\s+sentence\s*\d+\s*`)
+
 func normalizeText(value string) string {
-	return strings.Join(strings.Fields(value), " ")
+	value = strings.Join(strings.Fields(value), " ")
+	value = playerControlLabelPattern.ReplaceAllString(value, "")
+	return strings.TrimSpace(value)
 }
 
 func resolveURL(baseURL, rawURL string) string {
