@@ -135,7 +135,7 @@ func (b *BatchDownloader) DownloadWithProgress(ctx context.Context, resources []
 	}
 	if b == nil || b.downloader == nil {
 		for i, resource := range resources {
-			result.Items[i] = BatchItemResult{Resource: resource, Status: BatchFailed, Error: "batch downloader is nil"}
+			result.Items[i] = BatchItemResult{Resource: resource, Status: BatchFailed, Error: "batch downloader is nil", ErrorKind: "download_error"}
 		}
 		result.Failed = len(resources)
 		return result
@@ -245,6 +245,7 @@ dispatch:
 			result.Items[index].Status = BatchCanceled
 			if ctx.Err() != nil {
 				result.Items[index].Error = ctx.Err().Error()
+				result.Items[index].ErrorKind = classifyError(ctx.Err())
 			}
 			emitProgress(result.Items[index])
 		}
@@ -281,6 +282,7 @@ func (b *BatchDownloader) downloadOne(ctx context.Context, resource Resource, im
 	}
 	if strings.TrimSpace(destDir) == "" {
 		item.Error = "destination directory is empty"
+		item.ErrorKind = "download_error"
 		return item
 	}
 
