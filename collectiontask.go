@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -69,10 +68,10 @@ func (s *CollectionService) StartCollection(pageURL, outputRoot string) (*Collec
 		s.tasks = make(map[string]*collectionTask)
 	}
 	s.tasks[id] = task
+	info := task.info
 	s.tasksMu.Unlock()
 
 	go s.runCollectionTask(ctx, task, outputRoot)
-	info := task.info
 	return &info, nil
 }
 
@@ -98,14 +97,12 @@ func (s *CollectionService) CancelCollectionTask(taskID string) (*CollectionTask
 	if s == nil {
 		return nil, errors.New("collection service is not initialized")
 	}
-	s.tasksMu.RLock()
+	s.tasksMu.Lock()
 	task, exists := s.tasks[strings.TrimSpace(taskID)]
-	s.tasksMu.RUnlock()
 	if !exists {
+		s.tasksMu.Unlock()
 		return nil, fmt.Errorf("collection task %q not found", taskID)
 	}
-
-	s.tasksMu.Lock()
 	if task.info.Status == CollectionTaskQueued || task.info.Status == CollectionTaskRunning {
 		task.cancel()
 	}
@@ -118,9 +115,10 @@ func (s *CollectionService) runCollectionTask(ctx context.Context, task *collect
 	s.tasksMu.Lock()
 	task.info.Status = CollectionTaskRunning
 	task.info.StartedAt = time.Now()
+	pageURL := task.info.URL
 	s.tasksMu.Unlock()
 
-	result, err := s.collectContext(ctx, task.info.URL, outputRoot)
+	result, err := s.collectContext(ctx, pageURL, outputRoot)
 
 	s.tasksMu.Lock()
 	switch {
@@ -134,9 +132,9 @@ func (s *CollectionService) runCollectionTask(ctx context.Context, task *collect
 		task.info.Result = result
 	}
 	task.info.FinishedAt = time.Now()
-	infoCancel := task.cancel
+	taskCancel := task.cancel
 	s.tasksMu.Unlock()
-	infoCancel()
+	taskCancel()
 }
 
 func newCollectionTaskID() (string, error) {
