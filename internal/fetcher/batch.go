@@ -46,12 +46,15 @@ const (
 
 // BatchItemResult describes one input resource. Attempts includes the first try.
 type BatchItemResult struct {
-	Resource    Resource        `json:"resource"`
-	Status      BatchStatus     `json:"status"`
-	Attempts    int             `json:"attempts"`
-	Download    *DownloadResult `json:"download,omitempty"`
-	Error       string          `json:"error,omitempty"`
-	DuplicateOf int             `json:"duplicateOf"`
+	Resource       Resource        `json:"resource"`
+	Status         BatchStatus     `json:"status"`
+	Attempts       int             `json:"attempts"`
+	Download       *DownloadResult `json:"download,omitempty"`
+	Error          string          `json:"error,omitempty"`
+	ErrorKind      string          `json:"errorKind,omitempty"`
+	HTTPStatusCode int             `json:"httpStatusCode,omitempty"`
+	DurationMs     int64           `json:"durationMs"`
+	DuplicateOf    int             `json:"duplicateOf"`
 }
 
 // BatchResult contains per-item outcomes and summary counts.
@@ -262,7 +265,9 @@ dispatch:
 }
 
 func (b *BatchDownloader) downloadOne(ctx context.Context, resource Resource, imageDir, audioDir string) BatchItemResult {
+	startedAt := time.Now()
 	item := BatchItemResult{Resource: resource, Status: BatchFailed}
+	defer func() { item.DurationMs = time.Since(startedAt).Milliseconds() }()
 	if err := validateResource(resource); err != nil {
 		item.Error = err.Error()
 		return item
@@ -280,6 +285,7 @@ func (b *BatchDownloader) downloadOne(ctx context.Context, resource Resource, im
 		if err := ctx.Err(); err != nil {
 			item.Status = BatchCanceled
 			item.Error = err.Error()
+			item.ErrorKind = classifyError(err)
 			return item
 		}
 		item.Attempts = attempt
@@ -287,10 +293,17 @@ func (b *BatchDownloader) downloadOne(ctx context.Context, resource Resource, im
 		if err == nil {
 			item.Status = BatchSucceeded
 			item.Download = download
+			item.HTTPStatusCode = download.HTTPStatusCode
 			item.Error = ""
+			item.ErrorKind = ""
 			return item
 		}
 		item.Error = err.Error()
+		item.ErrorKind = classifyError(err)
+		var statusErr *HTTPStatusError
+		if errors.As(err, &statusErr) {
+			item.HTTPStatusCode = statusErr.StatusCode
+		}
 		if ctx.Err() != nil {
 			item.Status = BatchCanceled
 			return item
@@ -309,6 +322,7 @@ func (b *BatchDownloader) downloadOne(ctx context.Context, resource Resource, im
 			}
 			item.Status = BatchCanceled
 			item.Error = ctx.Err().Error()
+			item.ErrorKind = classifyError(ctx.Err())
 			return item
 		case <-timer.C:
 		}
@@ -325,6 +339,38 @@ func validateResource(resource Resource) error {
 		return fmt.Errorf("%w: %q", ErrInvalidURL, resource.URL)
 	}
 	return nil
+}
+
+
+func classifyError(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return "canceled"
+	case errors.Is(err, ErrInvalidURL):
+		return "invalid_url"
+	case errors.Is(err, ErrTooLarge):
+		return "too_large"
+	case errors.Is(err, ErrInvalidResourceContent):
+		return "invalid_content"
+	}
+	var statusErr *HTTPStatusError
+	if errors.As(err, &statusErr) {
+		return "http_error"
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		if netErr.Timeout() {
+			return "timeout"
+		}
+		return "network_error"
+	}
+	var pathErr *os.PathError
+	if errors.As(err, &pathErr) {
+		return "filesystem_error"
+	}
+	return "download_error"
 }
 
 func isRetryable(err error) bool {
