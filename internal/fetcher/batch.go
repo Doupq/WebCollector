@@ -54,7 +54,7 @@ type BatchItemResult struct {
 	ErrorKind      string          `json:"errorKind,omitempty"`
 	HTTPStatusCode int             `json:"httpStatusCode,omitempty"`
 	DurationMs     int64           `json:"durationMs"`
-	DuplicateOf    int             `json:"duplicateOf"`
+	DuplicateOf    *int            `json:"duplicateOf,omitempty"`
 }
 
 // BatchResult contains per-item outcomes and summary counts.
@@ -157,7 +157,8 @@ func (b *BatchDownloader) DownloadWithProgress(ctx context.Context, resources []
 		key := string(resource.Type) + "\x00" + strings.TrimSpace(resource.URL)
 		if first, exists := seen[key]; exists {
 			result.Items[i].Status = BatchSkipped
-			result.Items[i].DuplicateOf = first
+			duplicateIndex := first
+			result.Items[i].DuplicateOf = &duplicateIndex
 			continue
 		}
 		seen[key] = i
@@ -212,7 +213,8 @@ func (b *BatchDownloader) DownloadWithProgress(ctx context.Context, resources []
 							item.Download = nil
 						} else {
 							item.Status = BatchSkipped
-							item.DuplicateOf = first
+							duplicateIndex := first
+							item.DuplicateOf = &duplicateIndex
 							item.Download = nil
 						}
 					} else {
