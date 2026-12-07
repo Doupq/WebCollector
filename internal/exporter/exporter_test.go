@@ -37,6 +37,11 @@ func testResult(t *testing.T) *collector.CollectResult {
 		OutputDir: root,
 		ImageDir:  filepath.Join(root, "images"),
 		AudioDir:  filepath.Join(root, "audio"),
+		PageDiagnostics: collector.PageDiagnostics{
+			URL: "https://example.com/start", FinalURL: "https://example.com/article",
+			Stage: "completed", HTTPStatusCode: 200, ContentType: "text/html; charset=utf-8",
+			SizeBytes: 4096, DurationMs: 125, 
+		},
 		Page: &parser.PageData{
 			URL:         "https://example.com/article",
 			Title:       "示例文章 [测试]",
@@ -91,6 +96,11 @@ func TestMarkdownIncludesPageAndResourceResults(t *testing.T) {
 
 	for _, expected := range []string{
 		"# 示例文章 \\[测试\\]",
+		"## 页面采集诊断",
+		"HTTP 状态码：200",
+		"Content-Type：text/html; charset=utf-8",
+		"响应大小：4096 bytes",
+		"页面请求耗时：125 ms",
 		"## 正文",
 		"这是正文内容。",
 		"## 网页链接",
@@ -129,6 +139,10 @@ func TestJSONProducesValidCollectionDocument(t *testing.T) {
 	if decoded["outputDir"] != "." || decoded["imageDir"] != "images" || decoded["audioDir"] != "audio" {
 		t.Errorf("JSON directory paths should be relative: output=%v images=%v audio=%v", decoded["outputDir"], decoded["imageDir"], decoded["audioDir"])
 	}
+	pageDiagnostics, ok := decoded["pageDiagnostics"].(map[string]any)
+	if !ok || pageDiagnostics["httpStatusCode"] != float64(200) || pageDiagnostics["durationMs"] != float64(125) || pageDiagnostics["finalUrl"] != "https://example.com/article" {
+		t.Errorf("page diagnostics were not preserved: %#v", decoded["pageDiagnostics"])
+	}
 	page, ok := decoded["page"].(map[string]any)
 	if !ok || page["title"] != "示例文章 [测试]" {
 		t.Errorf("page title was not preserved: %#v", decoded["page"])
@@ -148,6 +162,9 @@ func TestJSONProducesValidCollectionDocument(t *testing.T) {
 	download, ok := firstItem["download"].(map[string]any)
 	if !ok || download["path"] != "images/cover image.jpg" {
 		t.Errorf("JSON download path should be relative: %#v", firstItem["download"])
+	}
+	if _, exists := firstItem["duplicateOf"]; exists {
+		t.Errorf("non-duplicate item should omit duplicateOf: %#v", firstItem)
 	}
 	if download["httpStatusCode"] != float64(200) || download["durationMs"] != float64(18) {
 		t.Errorf("JSON download diagnostics were not preserved: %#v", download)
