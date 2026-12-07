@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/Doupq/WebCollector/internal/collector"
 	"github.com/Doupq/WebCollector/internal/exporter"
@@ -46,6 +47,8 @@ type CollectionResponse struct {
 // CollectionService exposes the collection pipeline to the Wails frontend.
 type CollectionService struct {
 	collector *collector.Collector
+	tasksMu   sync.RWMutex
+	tasks     map[string]*collectionTask
 }
 
 // NewCollectionService creates the desktop collection service with default settings.
@@ -56,6 +59,7 @@ func NewCollectionService() *CollectionService {
 func newCollectionService(config collector.Config) *CollectionService {
 	return &CollectionService{
 		collector: collector.New(config),
+		tasks:     make(map[string]*collectionTask),
 	}
 }
 
