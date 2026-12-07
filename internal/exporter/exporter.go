@@ -1,0 +1,205 @@
+package exporter
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/Doupq/WebCollector/internal/collector"
+	"github.com/Doupq/WebCollector/internal/fetcher"
+)
+
+var ErrInvalidResult = errors.New("invalid collection result")
+
+// JSON returns an indented JSON representation of a collection result.
+func JSON(result *collector.CollectResult) ([]byte, error) {
+	if err := validateResult(result); err != nil {
+		return nil, err
+	}
+
+	data, err := json.MarshalIndent(result, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("encode collection result as JSON: %w", err)
+	}
+	return append(data, '\n'), nil
+}
+
+// Markdown returns a readable Markdown representation of a collection result.
+// Downloaded resource paths are rendered relative to the collection directory.
+func Markdown(result *collector.CollectResult) ([]byte, error) {
+	if err := validateResult(result); err != nil {
+		return nil, err
+	}
+
+	var output bytes.Buffer
+	page := result.Page
+
+	title := strings.TrimSpace(page.Title)
+	if title == "" {
+		title = result.PageURL
+	}
+	fmt.Fprintf(&output, "# %s\n\n", escapeMarkdown(title))
+	fmt.Fprintf(&output, "- 原始网址：%s\n", result.SourceURL)
+	fmt.Fprintf(&output, "- 最终网址：%s\n", result.PageURL)
+	fmt.Fprintf(&output, "- 采集开始：%s\n", result.StartedAt.Format("2006-01-02 15:04:05"))
+	fmt.Fprintf(&output, "- 采集完成：%s\n", result.FinishedAt.Format("2006-01-02 15:04:05"))
+	if strings.TrimSpace(page.Description) != "" {
+		fmt.Fprintf(&output, "- 网页描述：%s\n", escapeMarkdown(page.Description))
+	}
+
+	output.WriteString("\n## 正文\n\n")
+	if strings.TrimSpace(page.Text) == "" {
+		output.WriteString("（未提取到正文内容）\n")
+	} else {
+		output.WriteString(strings.TrimSpace(page.Text))
+		output.WriteString("\n")
+	}
+
+	output.WriteString("\n## 网页链接\n\n")
+	if len(page.Links) == 0 {
+		output.WriteString("（无）\n")
+	} else {
+		for _, link := range page.Links {
+			fmt.Fprintf(&output, "- %s\n", link)
+		}
+	}
+
+	writeResources(&output, result, fetcher.ResourceImage, page.Images, "图片资源")
+	writeResources(&output, result, fetcher.ResourceAudio, page.Audios, "音频资源")
+
+	if result.Downloads != nil {
+		fmt.Fprintf(&output, "\n## 下载统计\n\n")
+		fmt.Fprintf(&output, "- 总数：%d\n", result.Downloads.Total)
+		fmt.Fprintf(&output, "- 成功：%d\n", result.Downloads.Succeeded)
+		fmt.Fprintf(&output, "- 失败：%d\n", result.Downloads.Failed)
+		fmt.Fprintf(&output, "- 已取消：%d\n", result.Downloads.Canceled)
+		fmt.Fprintf(&output, "- 已跳过：%d\n", result.Downloads.Skipped)
+	}
+
+	return []byte(output.String()), nil
+}
+
+// SaveJSON writes a JSON export without overwriting an existing file.
+func SaveJSON(result *collector.CollectResult, outputPath string) error {
+	data, err := JSON(result)
+	if err != nil {
+		return err
+	}
+	return writeNewFile(outputPath, data)
+}
+
+// SaveMarkdown writes a Markdown export without overwriting an existing file.
+func SaveMarkdown(result *collector.CollectResult, outputPath string) error {
+	data, err := Markdown(result)
+	if err != nil {
+		return err
+	}
+	return writeNewFile(outputPath, data)
+}
+
+func validateResult(result *collector.CollectResult) error {
+	if result == nil || result.Page == nil {
+		return ErrInvalidResult
+	}
+	if strings.TrimSpace(result.OutputDir) == "" {
+		return fmt.Errorf("%w: output directory is empty", ErrInvalidResult)
+	}
+	return nil
+}
+
+func writeResources(output *bytes.Buffer, result *collector.CollectResult, resourceType fetcher.ResourceType, urls []string, heading string) {
+	fmt.Fprintf(output, "\n## %s\n\n", heading)
+	if len(urls) == 0 {
+		output.WriteString("（无）\n")
+		return
+	}
+
+	downloads := make(map[string]fetcher.BatchItemResult, len(urls))
+	if result.Downloads != nil {
+		for _, item := range result.Downloads.Items {
+			if item.Resource.Type == resourceType {
+				downloads[item.Resource.URL] = item
+			}
+		}
+	}
+
+	for _, resourceURL := range urls {
+		item, exists := downloads[resourceURL]
+		if !exists {
+			fmt.Fprintf(output, "- %s（未下载）\n", resourceURL)
+			continue
+		}
+
+		switch item.Status {
+		case fetcher.BatchSucceeded:
+			if item.Download == nil {
+				fmt.Fprintf(output, "- %s（下载成功，但缺少文件信息）\n", resourceURL)
+				continue
+			}
+			relativePath := relativeResourcePath(result.OutputDir, item.Download.Path)
+			fmt.Fprintf(output, "- `%s`（下载成功）\n", relativePath)
+			fmt.Fprintf(output, "  - 来源：%s\n", resourceURL)
+		case fetcher.BatchSkipped:
+			fmt.Fprintf(output, "- %s（重复资源，已跳过；首次索引：%d）\n", resourceURL, item.DuplicateOf)
+		case fetcher.BatchCanceled:
+			fmt.Fprintf(output, "- %s（已取消）\n", resourceURL)
+		default:
+			fmt.Fprintf(output, "- %s（下载失败：%s）\n", resourceURL, escapeMarkdown(item.Error))
+		}
+	}
+}
+
+func relativeResourcePath(outputDir, resourcePath string) string {
+	if strings.TrimSpace(resourcePath) == "" {
+		return filepath.Base(resourcePath)
+	}
+	absoluteRoot, rootErr := filepath.Abs(outputDir)
+	absoluteFile, fileErr := filepath.Abs(resourcePath)
+	if rootErr != nil || fileErr != nil {
+		return filepath.Base(resourcePath)
+	}
+	relative, err := filepath.Rel(absoluteRoot, absoluteFile)
+	if err != nil || relative == "." || relative == ".." ||
+		strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return filepath.Base(resourcePath)
+	}
+	return filepath.ToSlash(relative)
+}
+
+func escapeMarkdown(value string) string {
+	replacer := strings.NewReplacer(
+		"\\", "\\\\",
+		"[", "\\[",
+		"]", "\\]",
+		"|", "\\|",
+	)
+	return replacer.Replace(value)
+}
+
+func writeNewFile(outputPath string, data []byte) error {
+	outputPath = strings.TrimSpace(outputPath)
+	if outputPath == "" {
+		return errors.New("export output path is empty")
+	}
+
+	file, err := os.OpenFile(outputPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return fmt.Errorf("create export file %q: %w", outputPath, err)
+	}
+
+	_, writeErr := file.Write(data)
+	closeErr := file.Close()
+	if writeErr != nil {
+		_ = os.Remove(outputPath)
+		return fmt.Errorf("write export file %q: %w", outputPath, writeErr)
+	}
+	if closeErr != nil {
+		_ = os.Remove(outputPath)
+		return fmt.Errorf("close export file %q: %w", outputPath, closeErr)
+	}
+	return nil
+}
