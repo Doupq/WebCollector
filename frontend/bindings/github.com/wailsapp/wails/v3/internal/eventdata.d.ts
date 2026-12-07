@@ -13,7 +13,6 @@ declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
             "collection:progress": main$0.CollectionProgressEvent;
-            "time": string;
         }
     }
 }

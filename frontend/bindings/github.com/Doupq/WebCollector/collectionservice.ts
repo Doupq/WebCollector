@@ -51,6 +51,14 @@ export function GetDefaultOutputDir(): $CancellablePromise<string> {
 }
 
 /**
+ * OpenPath opens an existing local file or directory with the operating system's
+ * default application.
+ */
+export function OpenPath(path: string): $CancellablePromise<void> {
+    return $Call.ByID(2316177810, path);
+}
+
+/**
  * StartCollection starts a collection in the background and immediately
  * returns its task ID and initial state.
  */
