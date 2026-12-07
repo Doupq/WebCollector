@@ -61,7 +61,7 @@ type CollectRequest struct {
 	OutputDir string `json:"outputDir"`
 }
 
-// CollectResult contains parsed page data and the outcomes of resource downloads.
+// PageDiagnostics records the webpage request and parsing outcome.
 type PageDiagnostics struct {
 	URL            string `json:"url"`
 	FinalURL       string `json:"finalUrl,omitempty"`
@@ -72,7 +72,7 @@ type PageDiagnostics struct {
 	DurationMs      int64  `json:"durationMs"`
 	ParseDurationMs int64  `json:"parseDurationMs"`
 	Error           string `json:"error,omitempty"`
-	ErrorKind      string `json:"errorKind,omitempty"`
+	ErrorKind       string `json:"errorKind,omitempty"`
 }
 
 // PageCollectionError carries structured diagnostics when page fetching or parsing fails.
@@ -84,14 +84,15 @@ type PageCollectionError struct {
 func (e *PageCollectionError) Error() string { return e.Err.Error() }
 func (e *PageCollectionError) Unwrap() error { return e.Err }
 
+// CollectResult contains parsed page data and the outcomes of resource downloads.
 type CollectResult struct {
 	SourceURL  string               `json:"sourceUrl"`
 	PageURL    string               `json:"pageUrl"`
 	OutputDir  string               `json:"outputDir"`
 	ImageDir   string               `json:"imageDir"`
 	AudioDir   string               `json:"audioDir"`
-	Page       *parser.PageData     `json:"page"`
-	PageDiagnostics PageDiagnostics `json:"pageDiagnostics"`
+	Page            *parser.PageData     `json:"page"`
+	PageDiagnostics PageDiagnostics      `json:"pageDiagnostics"`
 	Downloads  *fetcher.BatchResult `json:"downloads"`
 	StartedAt  time.Time            `json:"startedAt"`
 	FinishedAt time.Time            `json:"finishedAt"`
