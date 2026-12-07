@@ -71,6 +71,7 @@ func (s *CollectionService) StartCollection(pageURL, outputRoot string) (*Collec
 	info := task.info
 	s.tasksMu.Unlock()
 
+	s.emitTaskStatus(info)
 	go s.runCollectionTask(ctx, task, outputRoot)
 	return &info, nil
 }
@@ -111,12 +112,15 @@ func (s *CollectionService) CancelCollectionTask(taskID string) (*CollectionTask
 	return &info, nil
 }
 
-func (s *CollectionService) runCollectionTask(ctx context.Context, task *collectionTask, outputRoot string) {
+func (s *CollectionService) runCollectionTask(parentCtx context.Context, task *collectionTask, outputRoot string) {
+	ctx := context.WithValue(parentCtx, collectionTaskContextKey{}, task.info.ID)
 	s.tasksMu.Lock()
 	task.info.Status = CollectionTaskRunning
 	task.info.StartedAt = time.Now()
+	info := task.info
 	pageURL := task.info.URL
 	s.tasksMu.Unlock()
+	s.emitTaskStatus(info)
 
 	result, err := s.collectContext(ctx, pageURL, outputRoot)
 
@@ -132,8 +136,11 @@ func (s *CollectionService) runCollectionTask(ctx context.Context, task *collect
 		task.info.Result = result
 	}
 	task.info.FinishedAt = time.Now()
+	info = task.info
 	taskCancel := task.cancel
 	s.tasksMu.Unlock()
+
+	s.emitTaskStatus(info)
 	taskCancel()
 }
 
