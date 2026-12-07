@@ -305,6 +305,10 @@ func (b *BatchDownloader) downloadOne(ctx context.Context, resource Resource, im
 		if errors.As(err, &statusErr) {
 			item.HTTPStatusCode = statusErr.StatusCode
 		}
+		var responseErr *HTTPResponseError
+		if errors.As(err, &responseErr) {
+			item.HTTPStatusCode = responseErr.StatusCode
+		}
 		if ctx.Err() != nil {
 			item.Status = BatchCanceled
 			item.Error = ctx.Err().Error()
