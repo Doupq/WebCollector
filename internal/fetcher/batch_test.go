@@ -172,7 +172,7 @@ func TestBatchDownloadRetriesServerErrorButNotNotFound(t *testing.T) {
 func TestBatchDownloadLimitsConcurrency(t *testing.T) {
 	var active atomic.Int32
 	var maximum atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		current := active.Add(1)
 		for {
 			old := maximum.Load()
@@ -183,7 +183,8 @@ func TestBatchDownloadLimitsConcurrency(t *testing.T) {
 		time.Sleep(25 * time.Millisecond)
 		active.Add(-1)
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nvalid-image"))
+		body := append([]byte("\x89PNG\r\n\x1a\nvalid-image-"), []byte(r.URL.Path)...)
+		_, _ = w.Write(body)
 	}))
 	defer server.Close()
 
