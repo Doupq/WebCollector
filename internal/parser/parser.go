@@ -3,6 +3,7 @@ package parser
 import (
 	"io"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -47,6 +48,17 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 	).Attr("content")
 	result.Description = strings.TrimSpace(result.Description)
 
+	// 先收集 CSS，避免后续移除 style 节点时丢失背景图片地址。
+	var cssContents []string
+	doc.Find("[style]").Each(func(_ int, s *goquery.Selection) {
+		if value, exists := s.Attr("style"); exists {
+			cssContents = append(cssContents, value)
+		}
+	})
+	doc.Find("style").Each(func(_ int, s *goquery.Selection) {
+		cssContents = append(cssContents, s.Text())
+	})
+
 	// 移除不需要参与正文提取的节点。
 	doc.Find("script, style, noscript, template").Remove()
 
@@ -81,6 +93,11 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 		}
 	})
 
+	// 提取 CSS 内联样式和 style 标签中的背景图片。
+	for _, css := range cssContents {
+		addCSSURLs(&result.Images, pageURL, css)
+	}
+
 	// 提取 audio 和 audio source 中的普通及懒加载音频地址。
 	doc.Find("audio, audio source").Each(func(_ int, s *goquery.Selection) {
 		for _, attr := range resourceAttributes {
@@ -111,6 +128,22 @@ func addResourceURLs(items *[]string, baseURL string, rawURL string) {
 
 	if absolute := resolveURL(baseURL, rawURL); absolute != "" {
 		*items = appendUnique(*items, absolute)
+	}
+}
+
+var cssURLPattern = regexp.MustCompile(`(?i)url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)`)
+
+// addCSSURLs 提取 CSS url(...) 中的资源地址。
+func addCSSURLs(items *[]string, baseURL string, css string) {
+	for _, match := range cssURLPattern.FindAllStringSubmatch(css, -1) {
+		value := ""
+		for _, group := range match[1:] {
+			if group != "" {
+				value = group
+				break
+			}
+		}
+		addResourceURLs(items, baseURL, strings.TrimSpace(value))
 	}
 }
 
