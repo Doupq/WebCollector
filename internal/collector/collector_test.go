@@ -26,11 +26,11 @@ func TestCollectParsesPageAndDownloadsImagesAndAudio(t *testing.T) {
 	})
 	mux.HandleFunc("/assets/picture.png", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = io.WriteString(w, "image-data")
+		_, _ = w.Write([]byte("\\x89PNG\\r\\n\\x1a\\nimage-data"))
 	})
 	mux.HandleFunc("/assets/sound.mp3", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "audio/mpeg")
-		_, _ = io.WriteString(w, "audio-data")
+		_, _ = w.Write([]byte("ID3\\x04\\x00\\x00audio-data"))
 	})
 	server := httptest.NewServer(mux)
 	defer server.Close()
