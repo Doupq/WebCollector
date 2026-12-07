@@ -3,6 +3,7 @@ package collector
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -147,6 +148,96 @@ func TestCollectReportsPageHTTPError(t *testing.T) {
 		pageErr.Diagnostics.Stage != "page_fetch" ||
 		pageErr.Diagnostics.FinalURL != server.URL {
 		t.Fatalf("unexpected page failure diagnostics: %+v", pageErr.Diagnostics)
+	}
+}
+
+func TestCollectRecordsSuccessfulRedirect(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/start", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/final", http.StatusFound)
+	})
+	mux.HandleFunc("/final", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, "<html><head><title>Redirected</title></head><body>ok</body></html>")
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	result, err := New(Config{}).Collect(context.Background(), CollectRequest{
+		URL: server.URL + "/start", OutputDir: filepath.Join(t.TempDir(), "output"),
+	})
+	if err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	if result.PageDiagnostics.RedirectCount != 1 ||
+		result.PageDiagnostics.FinalURL != server.URL+"/final" ||
+		result.PageDiagnostics.HTTPStatusCode != http.StatusOK {
+		t.Fatalf("unexpected redirect diagnostics: %+v", result.PageDiagnostics)
+	}
+}
+
+func TestCollectReportsTooManyRedirects(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next := 1
+		if _, err := fmt.Sscanf(r.URL.Path, "/redirect/%d", &next); err != nil {
+			next = 1
+		}
+		http.Redirect(w, r, fmt.Sprintf("/redirect/%d", next+1), http.StatusFound)
+	}))
+	defer server.Close()
+
+	_, err := New(Config{}).Collect(context.Background(), CollectRequest{
+		URL: server.URL + "/redirect/1", OutputDir: filepath.Join(t.TempDir(), "output"),
+	})
+	var pageErr *PageCollectionError
+	if !errors.As(err, &pageErr) {
+		t.Fatalf("expected PageCollectionError, got %v", err)
+	}
+	if pageErr.Diagnostics.ErrorKind != "redirect_error" ||
+		pageErr.Diagnostics.RedirectCount != 10 ||
+		pageErr.Diagnostics.FinalURL == "" {
+		t.Fatalf("unexpected redirect failure diagnostics: %+v", pageErr.Diagnostics)
+	}
+}
+
+func TestCollectReportsPageTimeout(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	_, err := New(Config{PageTimeout: 25 * time.Millisecond}).Collect(context.Background(), CollectRequest{
+		URL: server.URL, OutputDir: filepath.Join(t.TempDir(), "output"),
+	})
+	var pageErr *PageCollectionError
+	if !errors.As(err, &pageErr) {
+		t.Fatalf("expected PageCollectionError, got %v", err)
+	}
+	if pageErr.Diagnostics.ErrorKind != "timeout" ||
+		pageErr.Diagnostics.Stage != "page_fetch" ||
+		pageErr.Diagnostics.DurationMs < 10 {
+		t.Fatalf("unexpected timeout diagnostics: %+v", pageErr.Diagnostics)
+	}
+}
+
+func TestCollectReportsPageCancellation(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := New(Config{}).Collect(ctx, CollectRequest{
+		URL: server.URL, OutputDir: filepath.Join(t.TempDir(), "output"),
+	})
+	var pageErr *PageCollectionError
+	if !errors.As(err, &pageErr) {
+		t.Fatalf("expected PageCollectionError, got %v", err)
+	}
+	if pageErr.Diagnostics.ErrorKind != "canceled" ||
+		pageErr.Diagnostics.Stage != "page_fetch" {
+		t.Fatalf("unexpected cancellation diagnostics: %+v", pageErr.Diagnostics)
 	}
 }
 
