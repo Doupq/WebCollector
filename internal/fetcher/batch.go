@@ -45,22 +45,34 @@ const (
 
 // BatchItemResult describes one input resource. Attempts includes the first try.
 type BatchItemResult struct {
-	Resource      Resource        `json:"resource"`
-	Status        BatchStatus     `json:"status"`
-	Attempts      int             `json:"attempts"`
-	Download      *DownloadResult `json:"download,omitempty"`
-	Error         string          `json:"error,omitempty"`
-	DuplicateOf   int             `json:"duplicateOf"`
+	Resource    Resource        `json:"resource"`
+	Status      BatchStatus     `json:"status"`
+	Attempts    int             `json:"attempts"`
+	Download    *DownloadResult `json:"download,omitempty"`
+	Error       string          `json:"error,omitempty"`
+	DuplicateOf int             `json:"duplicateOf"`
 }
 
 // BatchResult contains per-item outcomes and summary counts.
 type BatchResult struct {
 	Items     []BatchItemResult `json:"items"`
-	Total     int                `json:"total"`
-	Succeeded int                `json:"succeeded"`
-	Failed    int                `json:"failed"`
-	Canceled  int                `json:"canceled"`
-	Skipped   int                `json:"skipped"`
+	Total     int               `json:"total"`
+	Succeeded int               `json:"succeeded"`
+	Failed    int               `json:"failed"`
+	Canceled  int               `json:"canceled"`
+	Skipped   int               `json:"skipped"`
+}
+
+// BatchProgress is a point-in-time snapshot emitted after a resource reaches
+// a terminal state. Item is the resource that just changed.
+type BatchProgress struct {
+	Item      BatchItemResult
+	Completed int
+	Total     int
+	Succeeded int
+	Failed    int
+	Canceled  int
+	Skipped   int
 }
 
 // BatchDownloader downloads image and audio resources with bounded concurrency.
@@ -95,17 +107,21 @@ func NewBatchDownloader(downloader *Downloader, config BatchConfig) *BatchDownlo
 		config.RetryDelay = 500 * time.Millisecond
 	}
 	return &BatchDownloader{
-		downloader: downloader,
+		downloader:  downloader,
 		concurrency: config.Concurrency,
-		retries: config.Retries,
-		retryDelay: config.RetryDelay,
+		retries:     config.Retries,
+		retryDelay:  config.RetryDelay,
 	}
 }
 
-// Download processes resources concurrently. Image and audio files are saved
-// in their respective directories. Results preserve input order. Duplicate
-// URLs of the same type are skipped and point to their first occurrence.
+// Download processes resources concurrently and returns results in input order.
 func (b *BatchDownloader) Download(ctx context.Context, resources []Resource, imageDir, audioDir string) *BatchResult {
+	return b.DownloadWithProgress(ctx, resources, imageDir, audioDir, nil)
+}
+
+// DownloadWithProgress behaves like Download and invokes onProgress after each
+// resource reaches a terminal state. Callbacks are serialized.
+func (b *BatchDownloader) DownloadWithProgress(ctx context.Context, resources []Resource, imageDir, audioDir string, onProgress func(BatchProgress)) *BatchResult {
 	result := &BatchResult{
 		Items: make([]BatchItemResult, len(resources)),
 		Total: len(resources),
@@ -124,7 +140,7 @@ func (b *BatchDownloader) Download(ctx context.Context, resources []Resource, im
 		ctx = context.Background()
 	}
 
-	type job struct { index int }
+	type job struct{ index int }
 	jobs := make(chan job)
 	var workers sync.WaitGroup
 	var resultMu sync.Mutex
@@ -143,6 +159,34 @@ func (b *BatchDownloader) Download(ctx context.Context, resources []Resource, im
 		queued = append(queued, i)
 	}
 
+	emitProgress := func(item BatchItemResult) {
+		if onProgress == nil {
+			return
+		}
+		progress := BatchProgress{Item: item, Total: result.Total}
+		for _, current := range result.Items {
+			switch current.Status {
+			case BatchSucceeded:
+				progress.Succeeded++
+			case BatchFailed:
+				progress.Failed++
+			case BatchCanceled:
+				progress.Canceled++
+			case BatchSkipped:
+				progress.Skipped++
+			}
+		}
+		progress.Completed = progress.Succeeded + progress.Failed + progress.Canceled + progress.Skipped
+		onProgress(progress)
+	}
+
+	// Duplicates are already terminal before workers start; report them now.
+	for _, item := range result.Items {
+		if item.Status == BatchSkipped {
+			emitProgress(item)
+		}
+	}
+
 	workerCount := b.concurrency
 	if workerCount > len(queued) {
 		workerCount = len(queued)
@@ -155,6 +199,7 @@ func (b *BatchDownloader) Download(ctx context.Context, resources []Resource, im
 				item := b.downloadOne(ctx, resources[current.index], imageDir, audioDir)
 				resultMu.Lock()
 				result.Items[current.index] = item
+				emitProgress(item)
 				resultMu.Unlock()
 			}
 		}()
@@ -171,14 +216,17 @@ dispatch:
 	close(jobs)
 	workers.Wait()
 
+	resultMu.Lock()
 	for _, index := range queued {
 		if result.Items[index].Status == BatchPending {
 			result.Items[index].Status = BatchCanceled
 			if ctx.Err() != nil {
 				result.Items[index].Error = ctx.Err().Error()
 			}
+			emitProgress(result.Items[index])
 		}
 	}
+	resultMu.Unlock()
 
 	for _, item := range result.Items {
 		switch item.Status {
