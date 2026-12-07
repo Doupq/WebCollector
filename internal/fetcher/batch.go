@@ -270,6 +270,7 @@ func (b *BatchDownloader) downloadOne(ctx context.Context, resource Resource, im
 	defer func() { item.DurationMs = time.Since(startedAt).Milliseconds() }()
 	if err := validateResource(resource); err != nil {
 		item.Error = err.Error()
+		item.ErrorKind = classifyError(err)
 		return item
 	}
 	destDir := imageDir
