@@ -29,6 +29,8 @@ func testResult(t *testing.T) *collector.CollectResult {
 		SourceURL: "https://example.com/start",
 		PageURL:   "https://example.com/article",
 		OutputDir: root,
+		ImageDir:  filepath.Join(root, "images"),
+		AudioDir:  filepath.Join(root, "audio"),
 		Page: &parser.PageData{
 			URL:         "https://example.com/article",
 			Title:       "示例文章 [测试]",
@@ -108,6 +110,9 @@ func TestJSONProducesValidCollectionDocument(t *testing.T) {
 	}
 	if decoded["sourceUrl"] != "https://example.com/start" {
 		t.Errorf("sourceUrl = %v", decoded["sourceUrl"])
+	}
+	if decoded["outputDir"] != "." || decoded["imageDir"] != "images" || decoded["audioDir"] != "audio" {
+		t.Errorf("JSON directory paths should be relative: output=%v images=%v audio=%v", decoded["outputDir"], decoded["imageDir"], decoded["audioDir"])
 	}
 	page, ok := decoded["page"].(map[string]any)
 	if !ok || page["title"] != "示例文章 [测试]" {
