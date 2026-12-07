@@ -242,6 +242,11 @@ func TestBatchDownloadCancellation(t *testing.T) {
 		if result.Canceled != 2 || result.Succeeded != 0 {
 			t.Fatalf("unexpected cancellation result: %+v", result)
 		}
+		for i, item := range result.Items {
+			if item.ErrorKind != "canceled" {
+				t.Errorf("canceled item %d should include canceled error kind: %+v", i, item)
+			}
+		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("batch download did not stop after cancellation")
 	}
