@@ -201,3 +201,35 @@ func TestBatchDownloadRejectsHTMLErrorPage(t *testing.T) {
 		t.Fatalf("invalid response left a file behind: %#v", entries)
 	}
 }
+
+
+func TestBatchDownloadRetriesInvalidResourceContent(t *testing.T) {
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if attempts.Add(1) == 1 {
+			w.Header().Set("Content-Type", "audio/mpeg")
+			_, _ = io.WriteString(w, "<html>temporary proxy error</html>")
+			return
+		}
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = io.WriteString(w, "ID3\x04\x00\x00valid-audio")
+	}))
+	defer server.Close()
+
+	audioDir := t.TempDir()
+	result := NewBatchDownloader(New(Config{}), BatchConfig{
+		Concurrency: 1, Retries: 1, RetryDelay: time.Millisecond,
+	}).Download(context.Background(), []Resource{
+		{URL: server.URL + "/lesson.mp3", Type: ResourceAudio},
+	}, t.TempDir(), audioDir)
+
+	if result.Succeeded != 1 || result.Failed != 0 {
+		t.Fatalf("invalid first response should be retried successfully: %+v", result)
+	}
+	if result.Items[0].Attempts != 2 || attempts.Load() != 2 {
+		t.Fatalf("unexpected retry count: attempts=%d requests=%d", result.Items[0].Attempts, attempts.Load())
+	}
+	if _, err := os.Stat(filepath.Join(audioDir, "lesson.mp3")); err != nil {
+		t.Fatalf("validated audio file was not saved: %v", err)
+	}
+}
