@@ -192,3 +192,45 @@ func TestParseHTMLLazyResources(t *testing.T) {
 			result.Audios, expectedAudios)
 	}
 }
+
+
+func TestParseHTMLCSSBackgroundImages(t *testing.T) {
+	html := `
+	<html>
+	<head>
+		<style>
+			.hero { background-image: url("/images/hero.jpg"); }
+			.card { background: url('/images/card.png') center / cover; }
+			.banner { background-image: url(../images/banner.webp); }
+			.invalid { background-image: url("javascript:void(0)"); }
+		</style>
+	</head>
+	<body>
+		<div style="background-image: url('/images/inline-single.jpg')"></div>
+		<div style="background: url(\"/images/inline-double.png\") no-repeat"></div>
+		<div style="background-image: url(../images/inline-plain.webp)"></div>
+		<div style="background-image: url('/images/hero.jpg')"></div>
+	</body>
+	</html>
+	`
+
+	baseURL := "https://example.com/course/index.html"
+	result, err := ParseHTML(html, baseURL)
+	if err != nil {
+		t.Fatalf("解析 HTML 失败: %v", err)
+	}
+
+	expectedImages := []string{
+		"https://example.com/images/inline-single.jpg",
+		"https://example.com/images/inline-double.png",
+		"https://example.com/images/inline-plain.webp",
+		"https://example.com/images/hero.jpg",
+		"https://example.com/images/card.png",
+		"https://example.com/images/banner.webp",
+	}
+
+	if !reflect.DeepEqual(result.Images, expectedImages) {
+		t.Errorf("CSS 背景图片提取错误:\n实际: %#v\n预期: %#v",
+			result.Images, expectedImages)
+	}
+}
