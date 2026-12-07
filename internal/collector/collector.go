@@ -68,8 +68,9 @@ type PageDiagnostics struct {
 	HTTPStatusCode int    `json:"httpStatusCode,omitempty"`
 	ContentType    string `json:"contentType,omitempty"`
 	SizeBytes      int64  `json:"sizeBytes,omitempty"`
-	DurationMs     int64  `json:"durationMs"`
-	Error          string `json:"error,omitempty"`
+	DurationMs      int64  `json:"durationMs"`
+	ParseDurationMs int64  `json:"parseDurationMs"`
+	Error           string `json:"error,omitempty"`
 	ErrorKind      string `json:"errorKind,omitempty"`
 }
 
@@ -185,7 +186,9 @@ func (c *Collector) CollectWithProgress(ctx context.Context, request CollectRequ
 	emit(ProgressEvent{Stage: "page_fetch", Message: "网页获取完成", Completed: 1, Total: 1, Succeeded: 1})
 
 	emit(ProgressEvent{Stage: "page_parse", Message: "正在解析网页"})
+	parseStartedAt := time.Now()
 	page, err := parser.ParseHTML(html, finalURL)
+	pageDiagnostics.ParseDurationMs = time.Since(parseStartedAt).Milliseconds()
 	if err != nil {
 		emit(ProgressEvent{Stage: "page_parse", Message: "网页解析失败", Failed: 1})
 		pageDiagnostics.Stage = "page_parse"
