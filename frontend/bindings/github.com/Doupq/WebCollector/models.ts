@@ -60,6 +60,22 @@ export interface CollectionResponse {
 }
 
 /**
+ * PageDiagnostics records the webpage request and parsing outcome.
+ */
+export interface PageDiagnostics {
+    "url": string;
+    "finalUrl"?: string;
+    "stage": string;
+    "httpStatusCode"?: number;
+    "contentType"?: string;
+    "sizeBytes"?: number;
+    "durationMs": number;
+    "parseDurationMs": number;
+    "error"?: string;
+    "errorKind"?: string;
+}
+
+/**
  * CollectionTaskInfo is a snapshot of an asynchronous collection task.
  */
 export interface CollectionTaskInfo {
@@ -71,6 +87,7 @@ export interface CollectionTaskInfo {
     "finishedAt": string;
     "result"?: CollectionResponse | null;
     "error"?: string;
+    "pageDiagnostics"?: PageDiagnostics | null;
 }
 
 export enum CollectionTaskStatus {
