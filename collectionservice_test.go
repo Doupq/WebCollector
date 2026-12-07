@@ -44,6 +44,12 @@ func TestCollectionServiceCollectCreatesPortableBundle(t *testing.T) {
 	if response.Page.Title != "日语课程" {
 		t.Fatalf("unexpected collection result: %#v", response.Page)
 	}
+	if response.PageDiagnostics.Stage != "completed" ||
+		response.PageDiagnostics.HTTPStatusCode != http.StatusOK ||
+		response.PageDiagnostics.ContentType == "" ||
+		response.PageDiagnostics.SizeBytes <= 0 {
+		t.Errorf("successful response should include page diagnostics: %+v", response.PageDiagnostics)
+	}
 	if response.OutputDir == outputRoot || !strings.HasPrefix(response.OutputDir, outputRoot) {
 		t.Fatalf("collection should have its own directory under output root: %q", response.OutputDir)
 	}
