@@ -100,6 +100,7 @@ func TestBatchDownloadLimitsConcurrency(t *testing.T) {
 		}
 		time.Sleep(25 * time.Millisecond)
 		active.Add(-1)
+		w.Header().Set("Content-Type", "image/png")
 		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nvalid-image"))
 	}))
 	defer server.Close()
@@ -171,7 +172,6 @@ func TestBatchDownloadInvalidResourceAndEmptyInput(t *testing.T) {
 		t.Fatalf("invalid resources should fail without network attempts: %+v", result)
 	}
 }
-
 
 func TestBatchDownloadRejectsHTMLErrorPage(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
