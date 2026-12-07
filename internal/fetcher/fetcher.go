@@ -54,12 +54,14 @@ func (e *HTTPStatusError) Error() string {
 
 // DownloadResult describes a successfully saved resource.
 type DownloadResult struct {
-	URL         string `json:"url"`
-	Path        string `json:"path"`
-	FileName    string `json:"fileName"`
-	ContentType string `json:"contentType"`
-	Size        int64  `json:"size"`
-	SHA256      string `json:"sha256"`
+	URL            string `json:"url"`
+	Path           string `json:"path"`
+	FileName       string `json:"fileName"`
+	ContentType    string `json:"contentType"`
+	Size           int64  `json:"size"`
+	SHA256         string `json:"sha256"`
+	HTTPStatusCode int    `json:"httpStatusCode"`
+	DurationMs     int64  `json:"durationMs"`
 }
 
 // New creates a downloader. A zero-valued Config uses the default timeout,
@@ -103,6 +105,7 @@ func (d *Downloader) DownloadResource(ctx context.Context, rawURL string, destDi
 }
 
 func (d *Downloader) download(ctx context.Context, rawURL string, destDir string, expected ResourceType) (*DownloadResult, error) {
+	startedAt := time.Now()
 	if d == nil {
 		return nil, errors.New("downloader is nil")
 	}
@@ -176,8 +179,10 @@ func (d *Downloader) download(ctx context.Context, rawURL string, destDir string
 		Path:        finalPath,
 		FileName:    filepath.Base(finalPath),
 		ContentType: contentType,
-		Size:        written,
-		SHA256:      fmt.Sprintf("%x", hash.Sum(nil)),
+		Size:           written,
+		SHA256:         fmt.Sprintf("%x", hash.Sum(nil)),
+		HTTPStatusCode: response.StatusCode,
+		DurationMs:     time.Since(startedAt).Milliseconds(),
 	}, nil
 }
 
