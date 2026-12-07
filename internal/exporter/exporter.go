@@ -87,6 +87,7 @@ func Markdown(result *collector.CollectResult) ([]byte, error) {
 	}
 	fmt.Fprintf(&output, "- 响应大小：%d bytes\n", diagnostics.SizeBytes)
 	fmt.Fprintf(&output, "- 页面请求耗时：%d ms\n", diagnostics.DurationMs)
+	fmt.Fprintf(&output, "- 页面解析耗时：%d ms\n", diagnostics.ParseDurationMs)
 	if diagnostics.Error != "" {
 		fmt.Fprintf(&output, "- 错误：%s\n", escapeMarkdown(diagnostics.Error))
 	}
