@@ -9,10 +9,13 @@ export {
 };
 
 export {
+    CollectionTaskStatus
+} from "./models.js";
+
+export type {
     CollectionDownloadSummary,
     CollectionPage,
     CollectionProgressEvent,
     CollectionResponse,
-    CollectionTaskInfo,
-    CollectionTaskStatus
+    CollectionTaskInfo
 } from "./models.js";

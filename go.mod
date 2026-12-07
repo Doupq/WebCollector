@@ -2,10 +2,12 @@ module github.com/Doupq/WebCollector
 
 go 1.26.0
 
-require github.com/wailsapp/wails/v3 v3.1.0
+require (
+	github.com/PuerkitoBio/goquery v1.14.0
+	github.com/wailsapp/wails/v3 v3.1.0
+)
 
 require (
-	github.com/PuerkitoBio/goquery v1.14.0 // indirect
 	github.com/andybalholm/cascadia v1.3.5 // indirect
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect

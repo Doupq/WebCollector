@@ -8,7 +8,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -19,9 +19,7 @@ import * as $models from "./models.js";
  * completed or failed tasks are returned unchanged.
  */
 export function CancelCollectionTask(taskID: string): $CancellablePromise<$models.CollectionTaskInfo | null> {
-    return $Call.ByID(2614948210, taskID).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(2614948210, taskID);
 }
 
 /**
@@ -29,18 +27,14 @@ export function CancelCollectionTask(taskID: string): $CancellablePromise<$model
  * index.md + result.json bundle. outputRoot may be empty to use the default folder.
  */
 export function Collect(pageURL: string, outputRoot: string): $CancellablePromise<$models.CollectionResponse | null> {
-    return $Call.ByID(1527503473, pageURL, outputRoot).then(($result: any) => {
-        return $$createType3($result);
-    });
+    return $Call.ByID(1527503473, pageURL, outputRoot);
 }
 
 /**
  * GetCollectionTask returns the latest snapshot for a task.
  */
 export function GetCollectionTask(taskID: string): $CancellablePromise<$models.CollectionTaskInfo | null> {
-    return $Call.ByID(398572574, taskID).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(398572574, taskID);
 }
 
 /**
@@ -63,13 +57,5 @@ export function OpenPath(path: string): $CancellablePromise<void> {
  * returns its task ID and initial state.
  */
 export function StartCollection(pageURL: string, outputRoot: string): $CancellablePromise<$models.CollectionTaskInfo | null> {
-    return $Call.ByID(1293907391, pageURL, outputRoot).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(1293907391, pageURL, outputRoot);
 }
-
-// Private type creation functions
-const $$createType0 = $models.CollectionTaskInfo.createFrom;
-const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = $models.CollectionResponse.createFrom;
-const $$createType3 = $Create.Nullable($$createType2);
