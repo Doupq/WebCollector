@@ -264,9 +264,9 @@ dispatch:
 	return result
 }
 
-func (b *BatchDownloader) downloadOne(ctx context.Context, resource Resource, imageDir, audioDir string) BatchItemResult {
+func (b *BatchDownloader) downloadOne(ctx context.Context, resource Resource, imageDir, audioDir string) (item BatchItemResult) {
 	startedAt := time.Now()
-	item := BatchItemResult{Resource: resource, Status: BatchFailed}
+	item = BatchItemResult{Resource: resource, Status: BatchFailed}
 	defer func() { item.DurationMs = time.Since(startedAt).Milliseconds() }()
 	if err := validateResource(resource); err != nil {
 		item.Error = err.Error()
@@ -346,8 +346,10 @@ func classifyError(err error) string {
 	switch {
 	case err == nil:
 		return ""
-	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+	case errors.Is(err, context.Canceled):
 		return "canceled"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
 	case errors.Is(err, ErrInvalidURL):
 		return "invalid_url"
 	case errors.Is(err, ErrTooLarge):
