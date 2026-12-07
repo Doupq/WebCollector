@@ -265,7 +265,7 @@ func (b *BatchDownloader) downloadOne(ctx context.Context, resource Resource, im
 			return item
 		}
 		item.Attempts = attempt
-		download, err := b.downloader.Download(ctx, resource.URL, destDir)
+		download, err := b.downloader.DownloadResource(ctx, resource.URL, destDir, resource.Type)
 		if err == nil {
 			item.Status = BatchSucceeded
 			item.Download = download
