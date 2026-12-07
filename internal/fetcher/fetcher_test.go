@@ -159,3 +159,93 @@ func TestDownloadInfersExtensionFromContentType(t *testing.T) {
 		t.Fatalf("未根据 Content-Type 补充扩展名: got=%q", result.FileName)
 	}
 }
+
+
+func TestValidateDownloadedContentRecognizesCommonFormats(t *testing.T) {
+	tests := []struct {
+		name        string
+		contentType string
+		expected    ResourceType
+		data        []byte
+	}{
+		{"PNG", "image/png", ResourceImage, []byte("\x89PNG\r\n\x1a\n")},
+		{"JPEG", "image/jpeg", ResourceImage, []byte{0xff, 0xd8, 0xff, 0xe0}},
+		{"GIF", "image/gif", ResourceImage, []byte("GIF89a")},
+		{"WebP", "image/webp", ResourceImage, []byte("RIFFxxxxWEBP")},
+		{"BMP", "image/bmp", ResourceImage, []byte("BMxxxx")},
+		{"SVG", "image/svg+xml", ResourceImage, []byte("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>")},
+		{"MP3 ID3", "audio/mpeg", ResourceAudio, []byte("ID3\x04\x00\x00")},
+		{"MP3 frame", "audio/mpeg", ResourceAudio, []byte{0xff, 0xfb, 0x90, 0x64}},
+		{"WAV", "audio/wav", ResourceAudio, []byte("RIFFxxxxWAVE")},
+		{"Ogg", "audio/ogg", ResourceAudio, []byte("OggSxxxx")},
+		{"FLAC", "audio/flac", ResourceAudio, []byte("fLaCxxxx")},
+		{"M4A", "audio/mp4", ResourceAudio, []byte("xxxxftypM4A ")},
+		{"generic MIME with PNG signature", "application/octet-stream", ResourceImage, []byte("\x89PNG\r\n\x1a\n")},
+		{"missing MIME with MP3 signature", "", ResourceAudio, []byte("ID3\x04\x00\x00")},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			filePath := filepath.Join(t.TempDir(), "resource.bin")
+			if err := os.WriteFile(filePath, test.data, 0o600); err != nil {
+				t.Fatalf("write fixture: %v", err)
+			}
+			if err := validateDownloadedContent(filePath, test.contentType, test.expected); err != nil {
+				t.Fatalf("valid resource rejected: %v", err)
+			}
+		})
+	}
+}
+
+func TestValidateDownloadedContentRejectsInvalidContent(t *testing.T) {
+	tests := []struct {
+		name        string
+		contentType string
+		expected    ResourceType
+		data        []byte
+	}{
+		{"HTML returned as image", "text/html", ResourceImage, []byte("<html><body>not an image</body></html>")},
+		{"HTML returned as audio", "text/html", ResourceAudio, []byte("<!doctype html><html></html>")},
+		{"image MIME with HTML body", "image/png", ResourceImage, []byte("<html>proxy error</html>")},
+		{"audio MIME with image body", "audio/mpeg", ResourceAudio, []byte("\x89PNG\r\n\x1a\n")},
+		{"audio MIME with plain text", "audio/mpeg", ResourceAudio, []byte("this is not audio")},
+		{"image MIME with audio body", "image/jpeg", ResourceImage, []byte("ID3\x04\x00\x00")},
+		{"empty image", "image/png", ResourceImage, nil},
+		{"empty audio", "audio/mpeg", ResourceAudio, nil},
+		{"unsupported declared MIME", "application/pdf", ResourceImage, []byte("\x89PNG\r\n\x1a\n")},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			filePath := filepath.Join(t.TempDir(), "resource.bin")
+			if err := os.WriteFile(filePath, test.data, 0o600); err != nil {
+				t.Fatalf("write fixture: %v", err)
+			}
+			err := validateDownloadedContent(filePath, test.contentType, test.expected)
+			if !strings.Contains(fmt.Sprint(err), ErrInvalidResourceContent.Error()) {
+				t.Fatalf("expected invalid resource content error, got: %v", err)
+			}
+		})
+	}
+}
+
+func TestDownloadResourceRemovesInvalidTemporaryFile(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = io.WriteString(w, "<html>upstream error</html>")
+	}))
+	defer server.Close()
+
+	dir := t.TempDir()
+	_, err := New(Config{}).DownloadResource(context.Background(), server.URL+"/image.png", dir, ResourceImage)
+	if err == nil || !strings.Contains(err.Error(), ErrInvalidResourceContent.Error()) {
+		t.Fatalf("expected content validation error, got: %v", err)
+	}
+	entries, readErr := os.ReadDir(dir)
+	if readErr != nil {
+		t.Fatalf("read destination directory: %v", readErr)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("invalid download left a temporary or final file: %#v", entries)
+	}
+}
