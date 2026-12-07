@@ -40,7 +40,7 @@ func testResult(t *testing.T) *collector.CollectResult {
 		PageDiagnostics: collector.PageDiagnostics{
 			URL: "https://example.com/start", FinalURL: "https://example.com/article",
 			Stage: "completed", HTTPStatusCode: 200, ContentType: "text/html; charset=utf-8",
-			SizeBytes: 4096, DurationMs: 125, 
+			SizeBytes: 4096, DurationMs: 125, ParseDurationMs: 16, 
 		},
 		Page: &parser.PageData{
 			URL:         "https://example.com/article",
@@ -101,6 +101,7 @@ func TestMarkdownIncludesPageAndResourceResults(t *testing.T) {
 		"Content-Type：text/html; charset=utf-8",
 		"响应大小：4096 bytes",
 		"页面请求耗时：125 ms",
+		"页面解析耗时：16 ms",
 		"## 正文",
 		"这是正文内容。",
 		"## 网页链接",
@@ -140,7 +141,7 @@ func TestJSONProducesValidCollectionDocument(t *testing.T) {
 		t.Errorf("JSON directory paths should be relative: output=%v images=%v audio=%v", decoded["outputDir"], decoded["imageDir"], decoded["audioDir"])
 	}
 	pageDiagnostics, ok := decoded["pageDiagnostics"].(map[string]any)
-	if !ok || pageDiagnostics["httpStatusCode"] != float64(200) || pageDiagnostics["durationMs"] != float64(125) || pageDiagnostics["finalUrl"] != "https://example.com/article" {
+	if !ok || pageDiagnostics["httpStatusCode"] != float64(200) || pageDiagnostics["durationMs"] != float64(125) || pageDiagnostics["parseDurationMs"] != float64(16) || pageDiagnostics["finalUrl"] != "https://example.com/article" {
 		t.Errorf("page diagnostics were not preserved: %#v", decoded["pageDiagnostics"])
 	}
 	page, ok := decoded["page"].(map[string]any)
