@@ -48,10 +48,10 @@ type CollectionResponse struct {
 
 // CollectionService exposes the collection pipeline to the Wails frontend.
 type CollectionService struct {
-	collector      *collector.Collector
-	tasksMu        sync.RWMutex
-	tasks          map[string]*collectionTask
-	progressMu     sync.RWMutex
+	collector       *collector.Collector
+	tasksMu         sync.RWMutex
+	tasks           map[string]*collectionTask
+	progressMu      sync.RWMutex
 	progressEmitter func(CollectionProgressEvent)
 }
 
