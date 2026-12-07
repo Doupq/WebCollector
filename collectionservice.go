@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os/exec"
+	"runtime"
 	"context"
 	"errors"
 	"fmt"
@@ -72,6 +74,39 @@ func (s *CollectionService) GetDefaultOutputDir() (string, error) {
 		return "", fmt.Errorf("resolve user home directory: %w", err)
 	}
 	return filepath.Join(home, "Downloads", "WebCollector_Output"), nil
+}
+
+// OpenPath opens an existing local file or directory with the operating system's
+// default application.
+func (s *CollectionService) OpenPath(path string) error {
+	if s == nil {
+		return errors.New("collection service is not initialized")
+	}
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return errors.New("path is empty")
+	}
+	absolutePath, err := filepath.Abs(filepath.Clean(path))
+	if err != nil {
+		return fmt.Errorf("resolve path: %w", err)
+	}
+	if _, err := os.Stat(absolutePath); err != nil {
+		return fmt.Errorf("path is not available: %w", err)
+	}
+
+	var command *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		command = exec.Command("explorer.exe", absolutePath)
+	case "darwin":
+		command = exec.Command("open", absolutePath)
+	default:
+		command = exec.Command("xdg-open", absolutePath)
+	}
+	if err := command.Start(); err != nil {
+		return fmt.Errorf("open path: %w", err)
+	}
+	return nil
 }
 
 // Collect fetches a webpage, downloads its images/audio, and writes a portable
