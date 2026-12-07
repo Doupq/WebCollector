@@ -2,6 +2,7 @@ package parser
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -51,7 +52,7 @@ func TestParseHTML(t *testing.T) {
 		t.Errorf("描述错误: %s", result.Description)
 	}
 
-	expectedText := "第一课：日语听力 これは日本語のテストです。 第一课 关于我们 无效链接"
+	expectedText := "# 第一课：日语听力\n\nこれは日本語のテストです。\n\n第一课\n\n关于我们\n\n无效链接"
 
 	if result.Text != expectedText {
 		t.Errorf("正文错误: %s", result.Text)
@@ -312,5 +313,76 @@ func TestParseHTMLPreloadedResources(t *testing.T) {
 	if !reflect.DeepEqual(result.Audios, expectedAudios) {
 		t.Errorf("预加载音频提取错误:\n实际: %#v\n预期: %#v",
 			result.Audios, expectedAudios)
+	}
+}
+
+
+func TestParseHTMLEmbeddedAudioURLs(t *testing.T) {
+	html := `
+	<html>
+	<head>
+		<meta property="og:audio" content="/media/meta-audio.mp3">
+		<script>
+			window.playerConfig = {
+				"audioUrl": "https:\\/\\/cdn.example.com\\/tracks\\/lesson.mp3?token=abc\\u0026format=mp3",
+				"fallback": "/media/fallback.ogg"
+			};
+		</script>
+		<script type="application/ld+json">
+			{"contentUrl":"https://cdn.example.com/structured/audio.m4a"}
+		</script>
+	</head>
+	<body>
+		<div data-audio-src="/media/data-track.wav"></div>
+		<div data-track="https://cdn.example.com/tracks/track.opus"></div>
+	</body>
+	</html>`
+
+	result, err := ParseHTML(html, "https://example.com/lesson")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+
+	expected := []string{
+		"https://example.com/media/meta-audio.mp3",
+		"https://cdn.example.com/tracks/lesson.mp3?token=abc&format=mp3",
+		"https://example.com/media/fallback.ogg",
+		"https://cdn.example.com/structured/audio.m4a",
+		"https://example.com/media/data-track.wav",
+		"https://cdn.example.com/tracks/track.opus",
+	}
+	if !reflect.DeepEqual(result.Audios, expected) {
+		t.Fatalf("embedded audio URLs mismatch:\n got: %#v\nwant: %#v", result.Audios, expected)
+	}
+}
+
+func TestParseHTMLPrefersMainContentAndPreservesStructure(t *testing.T) {
+	html := `
+	<html><body>
+		<header><p>Header navigation should be removed</p></header>
+		<nav><a href="/menu">Menu</a></nav>
+		<main>
+			<h1>Japanese lesson</h1>
+			<p>First paragraph.</p>
+			<h2>Greetings</h2>
+			<ul><li>おはようございます。</li><li>こんにちは。</li></ul>
+			<footer><p>Footer should be removed</p></footer>
+		</main>
+		<aside><p>Sidebar should be removed</p></aside>
+	</body></html>`
+
+	result, err := ParseHTML(html, "https://example.com/lesson")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	for _, unwanted := range []string{"Header navigation", "Menu", "Footer should", "Sidebar should"} {
+		if strings.Contains(result.Text, unwanted) {
+			t.Errorf("main text contains unwanted content %q: %s", unwanted, result.Text)
+		}
+	}
+	for _, expected := range []string{"# Japanese lesson", "First paragraph.", "## Greetings", "- おはようございます。", "- こんにちは。"} {
+		if !strings.Contains(result.Text, expected) {
+			t.Errorf("main text does not contain %q: %s", expected, result.Text)
+		}
 	}
 }
