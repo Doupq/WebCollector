@@ -207,7 +207,7 @@ func TestParseHTMLCSSBackgroundImages(t *testing.T) {
 	</head>
 	<body>
 		<div style="background-image: url('/images/inline-single.jpg')"></div>
-		<div style="background: url(\"/images/inline-double.png\") no-repeat"></div>
+		<div style='background: url("/images/inline-double.png") no-repeat'></div>
 		<div style="background-image: url(../images/inline-plain.webp)"></div>
 		<div style="background-image: url('/images/hero.jpg')"></div>
 	</body>
