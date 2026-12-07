@@ -163,7 +163,12 @@ func (c *Collector) CollectWithProgress(ctx context.Context, request CollectRequ
 
 	pageURL, err := validatePageURL(request.URL)
 	if err != nil {
-		return nil, err
+		return nil, &PageCollectionError{
+			Diagnostics: PageDiagnostics{
+				URL: request.URL, Stage: "validation", Error: err.Error(), ErrorKind: "invalid_url",
+			},
+			Err: err,
+		}
 	}
 	if strings.TrimSpace(request.OutputDir) == "" {
 		return nil, errors.New("output directory is empty")
@@ -288,6 +293,9 @@ func (c *Collector) fetchPage(ctx context.Context, rawURL string) (html, finalUR
 	diagnostics.FinalURL = finalURL
 	diagnostics.HTTPStatusCode = response.StatusCode
 	diagnostics.ContentType = response.Header.Get("Content-Type")
+	if response.ContentLength >= 0 {
+		diagnostics.SizeBytes = response.ContentLength
+	}
 
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		err = &PageHTTPError{StatusCode: response.StatusCode, Status: response.Status}
