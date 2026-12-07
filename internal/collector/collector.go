@@ -61,6 +61,27 @@ type CollectRequest struct {
 }
 
 // CollectResult contains parsed page data and the outcomes of resource downloads.
+type PageDiagnostics struct {
+	URL            string `json:"url"`
+	FinalURL       string `json:"finalUrl,omitempty"`
+	Stage          string `json:"stage"`
+	HTTPStatusCode int    `json:"httpStatusCode,omitempty"`
+	ContentType    string `json:"contentType,omitempty"`
+	SizeBytes      int64  `json:"sizeBytes,omitempty"`
+	DurationMs     int64  `json:"durationMs"`
+	Error          string `json:"error,omitempty"`
+	ErrorKind      string `json:"errorKind,omitempty"`
+}
+
+// PageCollectionError carries structured diagnostics when page fetching or parsing fails.
+type PageCollectionError struct {
+	Diagnostics PageDiagnostics
+	Err         error
+}
+
+func (e *PageCollectionError) Error() string { return e.Err.Error() }
+func (e *PageCollectionError) Unwrap() error { return e.Err }
+
 type CollectResult struct {
 	SourceURL  string               `json:"sourceUrl"`
 	PageURL    string               `json:"pageUrl"`
@@ -68,6 +89,7 @@ type CollectResult struct {
 	ImageDir   string               `json:"imageDir"`
 	AudioDir   string               `json:"audioDir"`
 	Page       *parser.PageData     `json:"page"`
+	PageDiagnostics PageDiagnostics `json:"pageDiagnostics"`
 	Downloads  *fetcher.BatchResult `json:"downloads"`
 	StartedAt  time.Time            `json:"startedAt"`
 	FinishedAt time.Time            `json:"finishedAt"`
@@ -155,10 +177,10 @@ func (c *Collector) CollectWithProgress(ctx context.Context, request CollectRequ
 
 	startedAt := time.Now()
 	emit(ProgressEvent{Stage: "page_fetch", Message: "正在获取网页"})
-	html, finalURL, err := c.fetchPage(ctx, pageURL)
+	html, finalURL, pageDiagnostics, err := c.fetchPage(ctx, pageURL)
 	if err != nil {
 		emit(ProgressEvent{Stage: "page_fetch", Message: "网页获取失败", Failed: 1})
-		return nil, err
+		return nil, &PageCollectionError{Diagnostics: *pageDiagnostics, Err: err}
 	}
 	emit(ProgressEvent{Stage: "page_fetch", Message: "网页获取完成", Completed: 1, Total: 1, Succeeded: 1})
 
@@ -166,8 +188,12 @@ func (c *Collector) CollectWithProgress(ctx context.Context, request CollectRequ
 	page, err := parser.ParseHTML(html, finalURL)
 	if err != nil {
 		emit(ProgressEvent{Stage: "page_parse", Message: "网页解析失败", Failed: 1})
-		return nil, fmt.Errorf("parse webpage: %w", err)
+		pageDiagnostics.Stage = "page_parse"
+		pageDiagnostics.Error = err.Error()
+		pageDiagnostics.ErrorKind = "parse_error"
+		return nil, &PageCollectionError{Diagnostics: *pageDiagnostics, Err: fmt.Errorf("parse webpage: %w", err)}
 	}
+	pageDiagnostics.Stage = "completed"
 	emit(ProgressEvent{Stage: "page_parse", Message: "网页解析完成", Completed: 1, Total: 1, Succeeded: 1})
 
 	for _, dir := range []string{outputDir, imageDir, audioDir} {
@@ -219,46 +245,89 @@ func (c *Collector) CollectWithProgress(ctx context.Context, request CollectRequ
 		ImageDir:   imageDir,
 		AudioDir:   audioDir,
 		Page:       page,
+		PageDiagnostics: *pageDiagnostics,
 		Downloads:  downloads,
 		StartedAt:  startedAt,
 		FinishedAt: finishedAt,
 	}, nil
 }
 
-func (c *Collector) fetchPage(ctx context.Context, rawURL string) (string, string, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil {
-		return "", "", fmt.Errorf("create page request: %w", err)
+func (c *Collector) fetchPage(ctx context.Context, rawURL string) (html, finalURL string, diagnostics *PageDiagnostics, err error) {
+	startedAt := time.Now()
+	diagnostics = &PageDiagnostics{URL: rawURL, Stage: "page_fetch"}
+	defer func() {
+		diagnostics.DurationMs = time.Since(startedAt).Milliseconds()
+		if err != nil {
+			diagnostics.Error = err.Error()
+			diagnostics.ErrorKind = classifyPageError(err)
+		}
+	}()
+
+	request, requestErr := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if requestErr != nil {
+		err = fmt.Errorf("create page request: %w", requestErr)
+		return "", "", diagnostics, err
 	}
 	request.Header.Set("User-Agent", c.userAgent)
 	request.Header.Set("Accept", "text/html,application/xhtml+xml")
 
-	response, err := c.client.Do(request)
-	if err != nil {
-		return "", "", fmt.Errorf("request webpage: %w", err)
+	response, requestErr := c.client.Do(request)
+	if requestErr != nil {
+		err = fmt.Errorf("request webpage: %w", requestErr)
+		return "", "", diagnostics, err
 	}
 	defer response.Body.Close()
 
-	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return "", "", &PageHTTPError{StatusCode: response.StatusCode, Status: response.Status}
-	}
-	if response.ContentLength > c.maxPageBytes {
-		return "", "", fmt.Errorf("%w: limit is %d bytes", ErrPageTooLarge, c.maxPageBytes)
-	}
-
-	body, err := io.ReadAll(io.LimitReader(response.Body, c.maxPageBytes+1))
-	if err != nil {
-		return "", "", fmt.Errorf("read webpage: %w", err)
-	}
-	if int64(len(body)) > c.maxPageBytes {
-		return "", "", fmt.Errorf("%w: limit is %d bytes", ErrPageTooLarge, c.maxPageBytes)
-	}
-
-	finalURL := rawURL
+	finalURL = rawURL
 	if response.Request != nil && response.Request.URL != nil {
 		finalURL = response.Request.URL.String()
 	}
-	return string(body), finalURL, nil
+	diagnostics.FinalURL = finalURL
+	diagnostics.HTTPStatusCode = response.StatusCode
+	diagnostics.ContentType = response.Header.Get("Content-Type")
+
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		err = &PageHTTPError{StatusCode: response.StatusCode, Status: response.Status}
+		return "", finalURL, diagnostics, err
+	}
+	if response.ContentLength > c.maxPageBytes {
+		err = fmt.Errorf("%w: limit is %d bytes", ErrPageTooLarge, c.maxPageBytes)
+		return "", finalURL, diagnostics, err
+	}
+
+	body, readErr := io.ReadAll(io.LimitReader(response.Body, c.maxPageBytes+1))
+	if readErr != nil {
+		err = fmt.Errorf("read webpage: %w", readErr)
+		return "", finalURL, diagnostics, err
+	}
+	diagnostics.SizeBytes = int64(len(body))
+	if int64(len(body)) > c.maxPageBytes {
+		err = fmt.Errorf("%w: limit is %d bytes", ErrPageTooLarge, c.maxPageBytes)
+		return "", finalURL, diagnostics, err
+	}
+	return string(body), finalURL, diagnostics, nil
+}
+
+func classifyPageError(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, ErrPageTooLarge):
+		return "too_large"
+	}
+	var statusErr *PageHTTPError
+	if errors.As(err, &statusErr) {
+		return "http_error"
+	}
+	var netErr interface{ Timeout() bool }
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return "timeout"
+	}
+	return "network_error"
 }
 
 func validatePageURL(rawURL string) (string, error) {
