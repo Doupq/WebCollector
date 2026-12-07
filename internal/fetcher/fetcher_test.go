@@ -44,6 +44,12 @@ func TestDownloadSuccessAndCollision(t *testing.T) {
 	if first.Size != int64(len(body)) {
 		t.Fatalf("文件大小错误: got=%d", first.Size)
 	}
+	if first.HTTPStatusCode != http.StatusOK {
+		t.Fatalf("HTTP 状态码未记录: got=%d", first.HTTPStatusCode)
+	}
+	if first.DurationMs < 0 {
+		t.Fatalf("下载耗时不能为负数: %d", first.DurationMs)
+	}
 	expectedHash := fmt.Sprintf("%x", sha256.Sum256([]byte(body)))
 	if first.SHA256 != expectedHash {
 		t.Fatalf("SHA256 错误: got=%q want=%q", first.SHA256, expectedHash)
