@@ -152,7 +152,7 @@ var audioAttributes = []string{
 	"audio", "audio-src", "audio-url",
 }
 
-var audioURLPattern = regexp.MustCompile(`(?i)(?:https?:)?//[^"'\s<>]+|(?:\.\.?/|/)?[^"'\s<>]*?\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)(?:\?[^"'\s<>]*)?`)
+var audioURLPattern = regexp.MustCompile(`(?i)(?:https?:)?//[^"'\s<>]*?\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)(?:\?[^"'\s<>]*)?|(?:\.\.?/|/)?[^"'\s<>]*?\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)(?:\?[^"'\s<>]*)?`)
 
 func addEmbeddedAudioURLs(items *[]string, baseURL, source string) {
 	source = strings.NewReplacer(
