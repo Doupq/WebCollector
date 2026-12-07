@@ -324,7 +324,7 @@ func TestParseHTMLEmbeddedAudioURLs(t *testing.T) {
 		<meta property="og:audio" content="/media/meta-audio.mp3">
 		<script>
 			window.playerConfig = {
-				"audioUrl": "https:\\/\\/cdn.example.com\\/tracks\\/lesson.mp3?token=abc\\u0026format=mp3",
+				"audioUrl": "https:\/\/\\/cdn.example.com\/tracks\\/lesson.mp3?token=abc\u0026format=mp3",
 				"fallback": "/media/fallback.ogg"
 			};
 		</script>
