@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
-	"golang.org/x/net/html"
 )
 
 // PageData 保存解析后的网页内容。
@@ -137,10 +136,7 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 	}
 
 	// 正文提取前移除脚本、导航、页脚、侧栏及常见弹窗。
-	doc.Find("script, style, noscript, template, nav, footer, header, aside, "
-		+ "[role='navigation'], [role='contentinfo'], [aria-hidden='true'], "
-		+ ".navbar, .navigation, .menu, .sidebar, .footer, .header, .cookie-banner, "
-		+ ".modal, .popup").Remove()
+	doc.Find("script, style, noscript, template, nav, footer, header, aside, [role='navigation'], [role='contentinfo'], [aria-hidden='true'], .navbar, .navigation, .menu, .sidebar, .footer, .header, .cookie-banner, .modal, .popup").Remove()
 	result.Text = extractMainText(doc)
 
 	return result, nil
@@ -156,7 +152,7 @@ var audioAttributes = []string{
 	"audio", "audio-src", "audio-url",
 }
 
-var audioURLPattern = regexp.MustCompile(`(?i)(?:https?:)?//[^"'\\s<>]+|(?:\.\.?/|/)?[^"'\\s<>]*?\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)(?:\?[^"'\\s<>]*)?`)
+var audioURLPattern = regexp.MustCompile(`(?i)(?:https?:)?//[^"'\s<>]+|(?:\.\.?/|/)?[^"'\s<>]*?\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)(?:\?[^"'\s<>]*)?`)
 
 func addEmbeddedAudioURLs(items *[]string, baseURL, source string) {
 	source = strings.NewReplacer(
@@ -302,7 +298,7 @@ func resolveURL(baseURL, rawURL string) string {
 }
 
 func appendUnique(items []string, value string) []string {
-	for _, item := range *&items {
+	for _, item := range items {
 		if item == value {
 			return items
 		}
@@ -310,5 +306,3 @@ func appendUnique(items []string, value string) []string {
 	return append(items, value)
 }
 
-// Keep the html package linked for parser builds that process HTML fragments.
-var _ = html.EscapeString
