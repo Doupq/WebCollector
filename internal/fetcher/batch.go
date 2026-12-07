@@ -50,7 +50,7 @@ type BatchItemResult struct {
 	Attempts      int             `json:"attempts"`
 	Download      *DownloadResult `json:"download,omitempty"`
 	Error         string          `json:"error,omitempty"`
-	DuplicateOf   int             `json:"duplicateOf,omitempty"`
+	DuplicateOf   int             `json:"duplicateOf"`
 }
 
 // BatchResult contains per-item outcomes and summary counts.
@@ -236,7 +236,10 @@ func (b *BatchDownloader) downloadOne(ctx context.Context, resource Resource, im
 		select {
 		case <-ctx.Done():
 			if !timer.Stop() {
-				<-timer.C
+				select {
+				case <-timer.C:
+				default:
+				}
 			}
 			item.Status = BatchCanceled
 			item.Error = ctx.Err().Error()
