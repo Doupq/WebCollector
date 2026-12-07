@@ -62,6 +62,13 @@ func TestCollectParsesPageAndDownloadsImagesAndAudio(t *testing.T) {
 	if result.PageURL != server.URL+"/lesson" {
 		t.Fatalf("unexpected final page URL: %q", result.PageURL)
 	}
+	if result.PageDiagnostics.URL != server.URL+"/lesson" ||
+		result.PageDiagnostics.FinalURL != server.URL+"/lesson" ||
+		result.PageDiagnostics.HTTPStatusCode != http.StatusOK ||
+		result.PageDiagnostics.Stage != "completed" ||
+		result.PageDiagnostics.SizeBytes <= 0 || result.PageDiagnostics.DurationMs < 0 {
+		t.Fatalf("unexpected page diagnostics: %+v", result.PageDiagnostics)
+	}
 	if result.Downloads.Total != 2 || result.Downloads.Succeeded != 2 {
 		t.Fatalf("unexpected download summary: %+v", result.Downloads)
 	}
@@ -124,6 +131,16 @@ func TestCollectReportsPageHTTPError(t *testing.T) {
 	var statusErr *PageHTTPError
 	if !errors.As(err, &statusErr) || statusErr.StatusCode != http.StatusNotFound {
 		t.Fatalf("expected page 404 error, got %v", err)
+	}
+	var pageErr *PageCollectionError
+	if !errors.As(err, &pageErr) {
+		t.Fatalf("expected structured page diagnostics, got %v", err)
+	}
+	if pageErr.Diagnostics.HTTPStatusCode != http.StatusNotFound ||
+		pageErr.Diagnostics.ErrorKind != "http_error" ||
+		pageErr.Diagnostics.Stage != "page_fetch" ||
+		pageErr.Diagnostics.FinalURL != server.URL {
+		t.Fatalf("unexpected page failure diagnostics: %+v", pageErr.Diagnostics)
 	}
 }
 
