@@ -54,13 +54,20 @@ func testResult(t *testing.T) *collector.CollectResult {
 			Items: []fetcher.BatchItemResult{
 				{
 					Resource: fetcher.Resource{URL: "https://cdn.example.com/cover.jpg", Type: fetcher.ResourceImage},
-					Status:   fetcher.BatchSucceeded,
-					Download: &fetcher.DownloadResult{URL: "https://cdn.example.com/cover.jpg", Path: imagePath, FileName: "cover image.jpg"},
+					Status:         fetcher.BatchSucceeded,
+					Attempts:       1,
+					HTTPStatusCode: 200,
+					DurationMs:     18,
+					Download: &fetcher.DownloadResult{URL: "https://cdn.example.com/cover.jpg", Path: imagePath, FileName: "cover image.jpg", HTTPStatusCode: 200, DurationMs: 18},
 				},
 				{
 					Resource: fetcher.Resource{URL: "https://cdn.example.com/missing.jpg", Type: fetcher.ResourceImage},
-					Status:   fetcher.BatchFailed,
-					Error:    "HTTP 404",
+					Status:         fetcher.BatchFailed,
+					Attempts:       1,
+					HTTPStatusCode: 404,
+					DurationMs:     12,
+					Error:          "HTTP 404",
+					ErrorKind:      "http_error",
 				},
 				{
 					Resource: fetcher.Resource{URL: "https://cdn.example.com/lesson.mp3", Type: fetcher.ResourceAudio},
@@ -91,6 +98,8 @@ func TestMarkdownIncludesPageAndResourceResults(t *testing.T) {
 		"![图片](<images/cover image.jpg>)",
 		"[播放音频](<audio/lesson.mp3>)",
 		"下载失败：HTTP 404",
+		"尝试 1 次，耗时 18 ms，HTTP 200",
+		"尝试 1 次，耗时 12 ms，HTTP 404，错误类型：http_error",
 		"## 下载统计",
 		"- 成功：2",
 	} {
@@ -139,6 +148,16 @@ func TestJSONProducesValidCollectionDocument(t *testing.T) {
 	download, ok := firstItem["download"].(map[string]any)
 	if !ok || download["path"] != "images/cover image.jpg" {
 		t.Errorf("JSON download path should be relative: %#v", firstItem["download"])
+	}
+	if download["httpStatusCode"] != float64(200) || download["durationMs"] != float64(18) {
+		t.Errorf("JSON download diagnostics were not preserved: %#v", download)
+	}
+	if firstItem["attempts"] != float64(1) || firstItem["durationMs"] != float64(18) {
+		t.Errorf("JSON batch diagnostics were not preserved: %#v", firstItem)
+	}
+	failedItem, ok := items[1].(map[string]any)
+	if !ok || failedItem["httpStatusCode"] != float64(404) || failedItem["errorKind"] != "http_error" {
+		t.Errorf("JSON error diagnostics were not preserved: %#v", items[1])
 	}
 	if strings.Contains(string(data), result.OutputDir) {
 		t.Errorf("JSON output contains an absolute collection directory")
