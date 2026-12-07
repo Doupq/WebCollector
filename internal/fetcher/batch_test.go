@@ -50,6 +50,88 @@ func TestBatchDownloadSeparatesImagesAndAudioAndSkipsDuplicates(t *testing.T) {
 	}
 }
 
+func TestBatchDownloadSkipsIdenticalContentFromDifferentURLs(t *testing.T) {
+	body := []byte("\x89PNG\r\n\x1a\nidentical-image")
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(body)
+	}))
+	defer server.Close()
+
+	imageDir := t.TempDir()
+	result := NewBatchDownloader(New(Config{}), BatchConfig{
+		Concurrency: 1, Retries: -1,
+	}).Download(context.Background(), []Resource{
+		{URL: server.URL + "/first.png", Type: ResourceImage},
+		{URL: server.URL + "/second.png", Type: ResourceImage},
+	}, imageDir, t.TempDir())
+
+	if result.Total != 2 || result.Succeeded != 1 || result.Skipped != 1 || result.Failed != 0 {
+		t.Fatalf("identical content should be downloaded only once: %+v", result)
+	}
+	if result.Items[1].Status != BatchSkipped || result.Items[1].DuplicateOf != 0 || result.Items[1].Download != nil {
+		t.Fatalf("unexpected duplicate content result: %+v", result.Items[1])
+	}
+	if requests.Load() != 2 {
+		t.Fatalf("expected both distinct URLs to be fetched before hash comparison, got %d requests", requests.Load())
+	}
+	entries, err := os.ReadDir(imageDir)
+	if err != nil {
+		t.Fatalf("read image directory: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("expected one physical image file after content deduplication, got %d", len(entries))
+	}
+}
+
+func TestBatchDownloadKeepsDifferentFilesWithSameSuggestedName(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/mpeg")
+		w.Header().Set("Content-Disposition", `attachment; filename="lesson.mp3"`)
+		if r.URL.Path == "/first" {
+			_, _ = w.Write([]byte("ID3\x04\x00\x00first-audio"))
+			return
+		}
+		_, _ = w.Write([]byte("ID3\x04\x00\x00second-audio"))
+	}))
+	defer server.Close()
+
+	audioDir := t.TempDir()
+	result := NewBatchDownloader(New(Config{}), BatchConfig{
+		Concurrency: 2, Retries: -1,
+	}).Download(context.Background(), []Resource{
+		{URL: server.URL + "/first", Type: ResourceAudio},
+		{URL: server.URL + "/second", Type: ResourceAudio},
+	}, t.TempDir(), audioDir)
+
+	if result.Succeeded != 2 || result.Failed != 0 {
+		t.Fatalf("different files with colliding names should both succeed: %+v", result)
+	}
+	names := map[string]bool{
+		result.Items[0].Download.FileName: true,
+		result.Items[1].Download.FileName: true,
+	}
+	if len(names) != 2 || !names["lesson.mp3"] {
+		t.Fatalf("expected unique collision-safe names, got %v", names)
+	}
+	if !names["lesson (1).mp3"] {
+		t.Fatalf("expected suffixed collision name, got %v", names)
+	}
+	first, err := os.ReadFile(result.Items[0].Download.Path)
+	if err != nil {
+		t.Fatalf("read first audio: %v", err)
+	}
+	second, err := os.ReadFile(result.Items[1].Download.Path)
+	if err != nil {
+		t.Fatalf("read second audio: %v", err)
+	}
+	if string(first) == string(second) {
+		t.Fatal("filename collision overwrote one resource with the other")
+	}
+}
+
 func TestBatchDownloadRetriesServerErrorButNotNotFound(t *testing.T) {
 	var temporaryAttempts atomic.Int32
 	var missingAttempts atomic.Int32
