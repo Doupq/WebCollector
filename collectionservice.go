@@ -40,6 +40,7 @@ type CollectionDownloadSummary struct {
 // and its Markdown/JSON bundle have been written successfully.
 type CollectionResponse struct {
 	Page         CollectionPage            `json:"page"`
+	PageDiagnostics collector.PageDiagnostics `json:"pageDiagnostics"`
 	Downloads    CollectionDownloadSummary `json:"downloads"`
 	OutputDir    string                    `json:"outputDir"`
 	MarkdownPath string                    `json:"markdownPath"`
@@ -186,6 +187,7 @@ func (s *CollectionService) collectContext(ctx context.Context, pageURL, outputR
 			Images:      result.Page.Images,
 			Audios:      result.Page.Audios,
 		},
+		PageDiagnostics: result.PageDiagnostics,
 		OutputDir:    collectionDir,
 		MarkdownPath: filepath.Join(collectionDir, "index.md"),
 		JSONPath:     filepath.Join(collectionDir, "result.json"),
