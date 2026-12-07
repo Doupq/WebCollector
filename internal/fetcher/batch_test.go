@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,7 +18,7 @@ func TestBatchDownloadSeparatesImagesAndAudioAndSkipsDuplicates(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/image" {
 			w.Header().Set("Content-Type", "image/png")
-			_, _ = w.Write([]byte("\\x89PNG\\r\\n\\x1a\\nvalid-image"))
+			_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nvalid-image"))
 		} else {
 			w.Header().Set("Content-Type", "audio/mpeg")
 			_, _ = w.Write([]byte("ID3valid-audio"))
@@ -55,6 +56,7 @@ func TestBatchDownloadRetriesServerErrorButNotNotFound(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/temporary":
+			w.Header().Set("Content-Type", "audio/mpeg")
 			if temporaryAttempts.Add(1) < 3 {
 				http.Error(w, "try again", http.StatusServiceUnavailable)
 				return
@@ -98,7 +100,7 @@ func TestBatchDownloadLimitsConcurrency(t *testing.T) {
 		}
 		time.Sleep(25 * time.Millisecond)
 		active.Add(-1)
-		_, _ = w.Write([]byte("\\x89PNG\\r\\n\\x1a\\nvalid-image"))
+		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nvalid-image"))
 	}))
 	defer server.Close()
 
@@ -167,5 +169,35 @@ func TestBatchDownloadInvalidResourceAndEmptyInput(t *testing.T) {
 	}, t.TempDir(), t.TempDir())
 	if result.Failed != 2 || result.Items[0].Attempts != 0 || result.Items[1].Attempts != 0 {
 		t.Fatalf("invalid resources should fail without network attempts: %+v", result)
+	}
+}
+
+
+func TestBatchDownloadRejectsHTMLErrorPage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, "<html><body>temporary error</body></html>")
+	}))
+	defer server.Close()
+
+	dir := t.TempDir()
+	result := NewBatchDownloader(New(Config{}), BatchConfig{Retries: -1}).Download(
+		context.Background(),
+		[]Resource{{URL: server.URL + "/image.png", Type: ResourceImage}},
+		dir,
+		dir,
+	)
+	if result.Failed != 1 || result.Items[0].Status != BatchFailed {
+		t.Fatalf("HTML error page should fail validation: %+v", result.Items[0])
+	}
+	if !strings.Contains(result.Items[0].Error, ErrInvalidResourceContent.Error()) {
+		t.Fatalf("unexpected validation error: %q", result.Items[0].Error)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read destination directory: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("invalid response left a file behind: %#v", entries)
 	}
 }
