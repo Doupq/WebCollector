@@ -1,0 +1,170 @@
+package fetcher
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestBatchDownloadSeparatesImagesAndAudioAndSkipsDuplicates(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/image" {
+			w.Header().Set("Content-Type", "image/png")
+		} else {
+			w.Header().Set("Content-Type", "audio/mpeg")
+		}
+		_, _ = io.WriteString(w, "resource")
+	}))
+	defer server.Close()
+
+	imageDir := filepath.Join(t.TempDir(), "images")
+	audioDir := filepath.Join(t.TempDir(), "audio")
+	resources := []Resource{
+		{URL: server.URL + "/image", Type: ResourceImage},
+		{URL: server.URL + "/audio", Type: ResourceAudio},
+		{URL: server.URL + "/image", Type: ResourceImage},
+	}
+	result := NewBatchDownloader(New(Config{}), BatchConfig{Concurrency: 2, Retries: -1}).Download(
+		context.Background(), resources, imageDir, audioDir,
+	)
+	if result.Total != 3 || result.Succeeded != 2 || result.Skipped != 1 || result.Failed != 0 {
+		t.Fatalf("batch summary mismatch: %+v", result)
+	}
+	if result.Items[2].Status != BatchSkipped || result.Items[2].DuplicateOf != 0 {
+		t.Fatalf("duplicate result mismatch: %+v", result.Items[2])
+	}
+	if _, err := os.Stat(filepath.Join(imageDir, "image.png")); err != nil {
+		t.Fatalf("image was not saved in image directory: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(audioDir, "audio.mp3")); err != nil {
+		t.Fatalf("audio was not saved in audio directory: %v", err)
+	}
+}
+
+func TestBatchDownloadRetriesServerErrorButNotNotFound(t *testing.T) {
+	var temporaryAttempts atomic.Int32
+	var missingAttempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/temporary":
+			if temporaryAttempts.Add(1) < 3 {
+				http.Error(w, "try again", http.StatusServiceUnavailable)
+				return
+			}
+			_, _ = io.WriteString(w, "ok")
+		case "/missing":
+			missingAttempts.Add(1)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	result := NewBatchDownloader(New(Config{}), BatchConfig{
+		Concurrency: 2, Retries: 2, RetryDelay: time.Millisecond,
+	}).Download(context.Background(), []Resource{
+		{URL: server.URL + "/temporary", Type: ResourceAudio},
+		{URL: server.URL + "/missing", Type: ResourceImage},
+	}, filepath.Join(t.TempDir(), "images"), filepath.Join(t.TempDir(), "audio"))
+
+	if result.Succeeded != 1 || result.Failed != 1 {
+		t.Fatalf("unexpected summary: %+v", result)
+	}
+	if got := result.Items[0].Attempts; got != 3 || temporaryAttempts.Load() != 3 {
+		t.Fatalf("temporary resource attempts mismatch: attempts=%d requests=%d", got, temporaryAttempts.Load())
+	}
+	if got := result.Items[1].Attempts; got != 1 || missingAttempts.Load() != 1 {
+		t.Fatalf("404 should not retry: attempts=%d requests=%d", got, missingAttempts.Load())
+	}
+}
+
+func TestBatchDownloadLimitsConcurrency(t *testing.T) {
+	var active atomic.Int32
+	var maximum atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		current := active.Add(1)
+		for {
+			old := maximum.Load()
+			if current <= old || maximum.CompareAndSwap(old, current) {
+				break
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+		active.Add(-1)
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer server.Close()
+
+	resources := make([]Resource, 8)
+	for i := range resources {
+		resources[i] = Resource{URL: fmt.Sprintf("%s/%d", server.URL, i), Type: ResourceImage}
+	}
+	result := NewBatchDownloader(New(Config{}), BatchConfig{Concurrency: 2, Retries: -1}).Download(
+		context.Background(), resources, t.TempDir(), t.TempDir(),
+	)
+	if result.Succeeded != len(resources) {
+		t.Fatalf("not all resources succeeded: %+v", result)
+	}
+	if maximum.Load() > 2 {
+		t.Fatalf("concurrency limit exceeded: maximum=%d", maximum.Load())
+	}
+}
+
+func TestBatchDownloadCancellation(t *testing.T) {
+	started := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan *BatchResult, 1)
+	go func() {
+		done <- NewBatchDownloader(New(Config{Timeout: 5 * time.Second}), BatchConfig{
+			Concurrency: 1, Retries: -1,
+		}).Download(ctx, []Resource{
+			{URL: server.URL + "/1", Type: ResourceAudio},
+			{URL: server.URL + "/2", Type: ResourceAudio},
+		}, t.TempDir(), t.TempDir())
+	}()
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		cancel()
+		t.Fatal("download did not start")
+	}
+	cancel()
+	select {
+	case result := <-done:
+		if result.Canceled != 2 || result.Succeeded != 0 {
+			t.Fatalf("unexpected cancellation result: %+v", result)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("batch download did not stop after cancellation")
+	}
+}
+
+func TestBatchDownloadInvalidResourceAndEmptyInput(t *testing.T) {
+	empty := NewBatchDownloader(nil, BatchConfig{}).Download(context.Background(), nil, "", "")
+	if empty.Total != 0 || len(empty.Items) != 0 {
+		t.Fatalf("empty batch should return an empty result: %+v", empty)
+	}
+
+	result := NewBatchDownloader(nil, BatchConfig{Retries: -1}).Download(context.Background(), []Resource{
+		{URL: "file:///tmp/nope", Type: ResourceImage},
+		{URL: "https://example.com/file", Type: ResourceVideo},
+	}, t.TempDir(), t.TempDir())
+	if result.Failed != 2 || result.Items[0].Attempts != 0 || result.Items[1].Attempts != 0 {
+		t.Fatalf("invalid resources should fail without network attempts: %+v", result)
+	}
+}
