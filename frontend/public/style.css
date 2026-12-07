@@ -26,6 +26,7 @@ body {
   --wails-draggable: drag;
 }
 button, input, a, summary { --wails-draggable: no-drag; }
+.workspace, .intro, .panel, .pipeline, .result-paths, .app-footer { --wails-draggable: no-drag; }
 button, input { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .55; }
