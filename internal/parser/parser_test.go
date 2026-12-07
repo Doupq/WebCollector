@@ -324,7 +324,7 @@ func TestParseHTMLEmbeddedAudioURLs(t *testing.T) {
 		<meta property="og:audio" content="/media/meta-audio.mp3">
 		<script>
 			window.playerConfig = {
-				"audioUrl": "https:\/\/\\/cdn.example.com\/tracks\\/lesson.mp3?token=abc\u0026format=mp3",
+			"audioUrl": "https:\\/\\/cdn.example.com\\/tracks\\/lesson.mp3?token=abc\\u0026format=mp3",
 				"fallback": "/media/fallback.ogg"
 			};
 		</script>
@@ -344,12 +344,13 @@ func TestParseHTMLEmbeddedAudioURLs(t *testing.T) {
 	}
 
 	expected := []string{
-		"https://example.com/media/meta-audio.mp3",
 		"https://cdn.example.com/tracks/lesson.mp3?token=abc&format=mp3",
 		"https://example.com/media/fallback.ogg",
 		"https://cdn.example.com/structured/audio.m4a",
+		"https://example.com/media/meta-audio.mp3",
 		"https://example.com/media/data-track.wav",
 		"https://cdn.example.com/tracks/track.opus",
+	}
 	}
 	if !reflect.DeepEqual(result.Audios, expected) {
 		t.Fatalf("embedded audio URLs mismatch:\n got: %#v\nwant: %#v", result.Audios, expected)
