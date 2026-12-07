@@ -250,7 +250,7 @@ func writeResources(output *bytes.Buffer, result *collector.CollectResult, resou
 }
 
 func writeItemDiagnostics(output *bytes.Buffer, item fetcher.BatchItemResult) {
-	if item.Attempts == 0 && item.DurationMs == 0 && item.HTTPStatusCode == 0 {
+	if item.Attempts == 0 && item.DurationMs == 0 && item.HTTPStatusCode == 0 && item.ErrorKind == "" {
 		return
 	}
 	fmt.Fprintf(output, "  - 诊断：尝试 %d 次，耗时 %d ms", item.Attempts, item.DurationMs)
