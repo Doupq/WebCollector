@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Doupq/WebCollector/internal/collector"
 	"github.com/Doupq/WebCollector/internal/fetcher"
@@ -132,30 +133,41 @@ func TestCollectionTaskEmitsLiveProgressEvents(t *testing.T) {
 
 	var sawQueued, sawRunning, sawCompleted bool
 	var sawFetch, sawParse, sawImage, sawAudio, sawFinalDownload bool
+	processEvent := func(event CollectionProgressEvent) {
+		if event.TaskID != started.ID {
+			t.Errorf("event task ID = %q, want %q", event.TaskID, started.ID)
+		}
+		switch {
+		case event.Stage == "task" && event.TaskStatus == string(CollectionTaskQueued):
+			sawQueued = true
+		case event.Stage == "task" && event.TaskStatus == string(CollectionTaskRunning):
+			sawRunning = true
+		case event.Stage == "task" && event.TaskStatus == string(CollectionTaskCompleted):
+			sawCompleted = true
+		case event.Stage == "page_fetch" && event.Completed == 1:
+			sawFetch = true
+		case event.Stage == "page_parse" && event.Completed == 1:
+			sawParse = true
+		case event.Stage == "resource_download" && event.ResourceType == string(fetcher.ResourceImage) && event.ResourceStatus == string(fetcher.BatchSucceeded):
+			sawImage = true
+		case event.Stage == "resource_download" && event.ResourceType == string(fetcher.ResourceAudio) && event.ResourceStatus == string(fetcher.BatchSucceeded):
+			sawAudio = true
+		case event.Stage == "resource_download" && event.Message == "资源下载处理完成" && event.Completed == 2 && event.Succeeded == 2:
+			sawFinalDownload = true
+		}
+	}
+	for !sawCompleted {
+		select {
+		case event := <-events:
+			processEvent(event)
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for completed task progress event")
+		}
+	}
 	for {
 		select {
 		case event := <-events:
-			if event.TaskID != started.ID {
-				t.Errorf("event task ID = %q, want %q", event.TaskID, started.ID)
-			}
-			switch {
-			case event.Stage == "task" && event.TaskStatus == string(CollectionTaskQueued):
-				sawQueued = true
-			case event.Stage == "task" && event.TaskStatus == string(CollectionTaskRunning):
-				sawRunning = true
-			case event.Stage == "task" && event.TaskStatus == string(CollectionTaskCompleted):
-				sawCompleted = true
-			case event.Stage == "page_fetch" && event.Completed == 1:
-				sawFetch = true
-			case event.Stage == "page_parse" && event.Completed == 1:
-				sawParse = true
-			case event.Stage == "resource_download" && event.ResourceType == string(fetcher.ResourceImage) && event.ResourceStatus == string(fetcher.BatchSucceeded):
-				sawImage = true
-			case event.Stage == "resource_download" && event.ResourceType == string(fetcher.ResourceAudio) && event.ResourceStatus == string(fetcher.BatchSucceeded):
-				sawAudio = true
-			case event.Stage == "resource_download" && event.Message == "资源下载处理完成" && event.Completed == 2 && event.Succeeded == 2:
-				sawFinalDownload = true
-			}
+			processEvent(event)
 		default:
 			goto drained
 		}
