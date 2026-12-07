@@ -22,6 +22,13 @@ func JSON(result *collector.CollectResult) ([]byte, error) {
 	}
 
 	exportResult := *result
+	exportResult.OutputDir = "."
+	if strings.TrimSpace(result.ImageDir) != "" {
+		exportResult.ImageDir = relativeResourcePath(result.OutputDir, result.ImageDir)
+	}
+	if strings.TrimSpace(result.AudioDir) != "" {
+		exportResult.AudioDir = relativeResourcePath(result.OutputDir, result.AudioDir)
+	}
 	if result.Downloads != nil {
 		downloads := *result.Downloads
 		downloads.Items = append([]fetcher.BatchItemResult(nil), result.Downloads.Items...)
