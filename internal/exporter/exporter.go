@@ -116,6 +116,19 @@ func Markdown(result *collector.CollectResult) ([]byte, error) {
 	writeResources(&output, result, fetcher.ResourceImage, page.Images, "图片资源")
 	writeResources(&output, result, fetcher.ResourceAudio, page.Audios, "音频资源")
 
+	output.WriteString("\\n## 资料包完整性检查\\n\\n")
+	qualityStatus := result.Quality.Status
+	if qualityStatus == "" {
+		qualityStatus = "未检查"
+	}
+	fmt.Fprintf(&output, "- 检查状态：%s\\n", qualityStatus)
+	fmt.Fprintf(&output, "- 已检查：%d\\n", result.Quality.Checked)
+	fmt.Fprintf(&output, "- 正常：%d\\n", result.Quality.Passed)
+	fmt.Fprintf(&output, "- 警告：%d\\n", result.Quality.Warnings)
+	for _, issue := range result.Quality.Issues {
+		fmt.Fprintf(&output, "- [%s] %s：%s\\n", issue.Kind, issue.ResourceURL, escapeMarkdown(issue.Message))
+	}
+
 	if result.Downloads != nil {
 		fmt.Fprintf(&output, "\n## 下载统计\n\n")
 		fmt.Fprintf(&output, "- 总数：%d\n", result.Downloads.Total)
