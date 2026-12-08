@@ -52,10 +52,10 @@ func testResult(t *testing.T) *collector.CollectResult {
 			Audios:      []string{"https://cdn.example.com/lesson.mp3"},
 		},
 		Downloads: &fetcher.BatchResult{
-			Total:     3,
+			Total:     4,
 			Succeeded: 2,
 			Failed:    1,
-			Skipped:   0,
+			Skipped:   1,
 			Items: []fetcher.BatchItemResult{
 				{
 					Resource: fetcher.Resource{URL: "https://cdn.example.com/cover.jpg", Type: fetcher.ResourceImage},
@@ -63,7 +63,7 @@ func testResult(t *testing.T) *collector.CollectResult {
 					Attempts:       1,
 					HTTPStatusCode: 200,
 					DurationMs:     18,
-					Download: &fetcher.DownloadResult{URL: "https://cdn.example.com/cover.jpg", Path: imagePath, FileName: "cover image.jpg", HTTPStatusCode: 200, DurationMs: 18},
+					Download: &fetcher.DownloadResult{URL: "https://cdn.example.com/cover.jpg", Path: imagePath, FileName: "cover image.jpg", ContentType: "image/jpeg", Size: 5, SHA256: "abc123cover", HTTPStatusCode: 200, DurationMs: 18},
 				},
 				{
 					Resource: fetcher.Resource{URL: "https://cdn.example.com/missing.jpg", Type: fetcher.ResourceImage},
@@ -77,7 +77,12 @@ func testResult(t *testing.T) *collector.CollectResult {
 				{
 					Resource: fetcher.Resource{URL: "https://cdn.example.com/lesson.mp3", Type: fetcher.ResourceAudio},
 					Status:   fetcher.BatchSucceeded,
-					Download: &fetcher.DownloadResult{URL: "https://cdn.example.com/lesson.mp3", Path: audioPath, FileName: "lesson.mp3"},
+					Download: &fetcher.DownloadResult{URL: "https://cdn.example.com/lesson.mp3", Path: audioPath, FileName: "lesson.mp3", ContentType: "audio/mpeg", Size: 5, SHA256: "abc123audio"},
+				},
+				{
+					Resource: fetcher.Resource{URL: "https://cdn.example.com/cover-copy.jpg", Type: fetcher.ResourceImage},
+					Status: fetcher.BatchSkipped,
+					DuplicateOf: func() *int { value := 0; return &value }(),
 				},
 			},
 		},
@@ -123,6 +128,13 @@ func TestMarkdownIncludesPageAndResourceResults(t *testing.T) {
 		"已检查：2",
 		"正常：1",
 		"警告：1",
+		"## 资源清单摘要",
+		"资源总数：4",
+		"成功：2",
+		"失败：1",
+		"已跳过：1",
+		"| image | success | cover image.jpg | 5 bytes | abc123cover… |",
+		"| image | skipped | — | — | — |",
 		"[missing_file] https://cdn.example.com/missing.jpg",
 	} {
 		if !strings.Contains(content, expected) {
@@ -150,6 +162,28 @@ func TestJSONProducesValidCollectionDocument(t *testing.T) {
 	}
 	if decoded["outputDir"] != "." || decoded["imageDir"] != "images" || decoded["audioDir"] != "audio" {
 		t.Errorf("JSON directory paths should be relative: output=%v images=%v audio=%v", decoded["outputDir"], decoded["imageDir"], decoded["audioDir"])
+	}
+	manifest, ok := decoded["resourceManifest"].(map[string]any)
+	if !ok || manifest["total"] != float64(4) || manifest["succeeded"] != float64(2) ||
+		manifest["failed"] != float64(1) || manifest["skipped"] != float64(1) {
+		t.Fatalf("resource manifest summary was not preserved: %#v", decoded["resourceManifest"])
+	}
+	manifestItems, ok := manifest["items"].([]any)
+	if !ok || len(manifestItems) != 4 {
+		t.Fatalf("resource manifest items were not preserved: %#v", manifest["items"])
+	}
+	manifestImage, ok := manifestItems[0].(map[string]any)
+	if !ok || manifestImage["type"] != "image" || manifestImage["status"] != "success" ||
+		manifestImage["localPath"] != "images/cover image.jpg" || manifestImage["size"] != float64(5) ||
+		manifestImage["sha256"] != "abc123cover" || manifestImage["contentType"] != "image/jpeg" {
+		t.Errorf("successful resource manifest entry is incorrect: %#v", manifestItems[0])
+	}
+	manifestSkipped, ok := manifestItems[3].(map[string]any)
+	if !ok || manifestSkipped["status"] != "skipped" || manifestSkipped["duplicateOf"] != float64(0) {
+		t.Errorf("skipped duplicate manifest entry is incorrect: %#v", manifestItems[3])
+	}
+	if strings.Contains(string(data), result.OutputDir) {
+		t.Errorf("JSON resource manifest contains an absolute output directory")
 	}
 	quality, ok := decoded["quality"].(map[string]any)
 	if !ok || quality["status"] != "warning" || quality["checked"] != float64(2) || quality["passed"] != float64(1) || quality["warnings"] != float64(1) {
