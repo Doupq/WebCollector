@@ -98,6 +98,7 @@ type CollectResult struct {
 	Downloads  *fetcher.BatchResult `json:"downloads"`
 	StartedAt  time.Time            `json:"startedAt"`
 	FinishedAt time.Time            `json:"finishedAt"`
+	Quality    QualityReport         `json:"quality"`
 }
 
 // PageHTTPError reports a non-success response while fetching the webpage.
@@ -238,6 +239,7 @@ func (c *Collector) CollectWithProgress(ctx context.Context, request CollectRequ
 			Skipped:        progress.Skipped,
 		})
 	})
+	quality := CheckResourceQuality(outputDir, downloads)
 	finishedAt := time.Now()
 	emit(ProgressEvent{
 		Stage:     "resource_download",
@@ -261,6 +263,7 @@ func (c *Collector) CollectWithProgress(ctx context.Context, request CollectRequ
 		Downloads:  downloads,
 		StartedAt:  startedAt,
 		FinishedAt: finishedAt,
+		Quality:    quality,
 	}, nil
 }
 
