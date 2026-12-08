@@ -42,7 +42,7 @@ func TestCheckResourceQualityReportsMissingEmptySizeAndHashIssues(t *testing.T) 
 	sizePath := filepath.Join(root, "size.mp3")
 	if err := os.WriteFile(sizePath, []byte("actual"), 0o644); err != nil { t.Fatal(err) }
 	hashPath := filepath.Join(root, "hash.mp3")
-	if err := os.WriteFile(hashPath, []byte("changed"), 0o644); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(hashPath, []byte("modified"), 0o644); err != nil { t.Fatal(err) }
 
 	items := []fetcher.BatchItemResult{
 		{Resource: fetcher.Resource{URL: "https://example.com/missing.mp3", Type: fetcher.ResourceAudio}, Status: fetcher.BatchSucceeded, Download: qualityDownload(filepath.Join(root, "missing.mp3"), []byte("missing"))},
