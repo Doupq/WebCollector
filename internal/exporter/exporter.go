@@ -15,6 +15,65 @@ import (
 
 var ErrInvalidResult = errors.New("invalid collection result")
 
+// ResourceManifest is a portable, normalized index of every discovered resource.
+type ResourceManifest struct {
+	Total     int                     `json:"total"`
+	Succeeded int                     `json:"succeeded"`
+	Failed    int                     `json:"failed"`
+	Canceled  int                     `json:"canceled"`
+	Skipped   int                     `json:"skipped"`
+	Items     []ResourceManifestItem  `json:"items"`
+}
+
+// ResourceManifestItem describes one discovered resource and its local result.
+type ResourceManifestItem struct {
+	Type           fetcher.ResourceType `json:"type"`
+	URL            string               `json:"url"`
+	Status         fetcher.BatchStatus  `json:"status"`
+	LocalPath      string               `json:"localPath,omitempty"`
+	FileName       string               `json:"fileName,omitempty"`
+	ContentType    string               `json:"contentType,omitempty"`
+	Size           int64                `json:"size,omitempty"`
+	SHA256         string               `json:"sha256,omitempty"`
+	Attempts       int                  `json:"attempts"`
+	HTTPStatusCode int                  `json:"httpStatusCode,omitempty"`
+	DurationMs     int64                `json:"durationMs"`
+	ErrorKind      string               `json:"errorKind,omitempty"`
+	Error          string               `json:"error,omitempty"`
+	DuplicateOf    *int                 `json:"duplicateOf,omitempty"`
+}
+
+// BuildResourceManifest creates a stable, portable resource list in input order.
+func BuildResourceManifest(result *collector.CollectResult) ResourceManifest {
+	manifest := ResourceManifest{Items: []ResourceManifestItem{}}
+	if result == nil || result.Downloads == nil {
+		return manifest
+	}
+	downloads := result.Downloads
+	manifest.Total = downloads.Total
+	manifest.Succeeded = downloads.Succeeded
+	manifest.Failed = downloads.Failed
+	manifest.Canceled = downloads.Canceled
+	manifest.Skipped = downloads.Skipped
+	for _, item := range downloads.Items {
+		entry := ResourceManifestItem{
+			Type: item.Resource.Type, URL: item.Resource.URL, Status: item.Status,
+			Attempts: item.Attempts, HTTPStatusCode: item.HTTPStatusCode,
+			DurationMs: item.DurationMs, ErrorKind: item.ErrorKind, Error: item.Error,
+			DuplicateOf: item.DuplicateOf,
+		}
+		if item.Download != nil {
+			entry.LocalPath = relativeResourcePath(result.OutputDir, item.Download.Path)
+			entry.FileName = item.Download.FileName
+			entry.ContentType = item.Download.ContentType
+			entry.Size = item.Download.Size
+			entry.SHA256 = item.Download.SHA256
+		}
+		manifest.Items = append(manifest.Items, entry)
+	}
+	return manifest
+}
+
 // JSON returns an indented JSON representation of a collection result.
 func JSON(result *collector.CollectResult) ([]byte, error) {
 	if err := validateResult(result); err != nil {
@@ -42,7 +101,14 @@ func JSON(result *collector.CollectResult) ([]byte, error) {
 		exportResult.Downloads = &downloads
 	}
 
-	data, err := json.MarshalIndent(&exportResult, "", "  ")
+	document := struct {
+		*collector.CollectResult
+		ResourceManifest ResourceManifest `json:"resourceManifest"`
+	}{
+		CollectResult: &exportResult,
+		ResourceManifest: BuildResourceManifest(result),
+	}
+	data, err := json.MarshalIndent(&document, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("encode collection result as JSON: %w", err)
 	}
@@ -127,6 +193,26 @@ func Markdown(result *collector.CollectResult) ([]byte, error) {
 	fmt.Fprintf(&output, "- 警告：%d\n", result.Quality.Warnings)
 	for _, issue := range result.Quality.Issues {
 		fmt.Fprintf(&output, "- [%s] %s：%s\n", issue.Kind, issue.ResourceURL, escapeMarkdown(issue.Message))
+	}
+
+	manifest := BuildResourceManifest(result)
+	output.WriteString("\n## 资源清单摘要\n\n")
+	fmt.Fprintf(&output, "- 资源总数：%d\n", manifest.Total)
+	fmt.Fprintf(&output, "- 成功：%d\n", manifest.Succeeded)
+	fmt.Fprintf(&output, "- 失败：%d\n", manifest.Failed)
+	fmt.Fprintf(&output, "- 已取消：%d\n", manifest.Canceled)
+	fmt.Fprintf(&output, "- 已跳过：%d\n", manifest.Skipped)
+	if len(manifest.Items) > 0 {
+		output.WriteString("\n| 类型 | 状态 | 文件名 | 大小 | SHA256 |\n|---|---|---|---:|---|\n")
+		for _, item := range manifest.Items {
+			name := item.FileName
+			if name == "" { name = "—" }
+			size := "—"
+			if item.Size > 0 { size = fmt.Sprintf("%d bytes", item.Size) }
+			checksum := item.SHA256
+			if checksum == "" { checksum = "—" } else if len(checksum) > 12 { checksum = checksum[:12] + "…" }
+			fmt.Fprintf(&output, "| %s | %s | %s | %s | %s |\n", item.Type, item.Status, escapeMarkdown(name), size, checksum)
+		}
 	}
 
 	if result.Downloads != nil {
