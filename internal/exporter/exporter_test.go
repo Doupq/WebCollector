@@ -83,6 +83,10 @@ func testResult(t *testing.T) *collector.CollectResult {
 		},
 		StartedAt:  time.Date(2026, 12, 7, 10, 0, 0, 0, time.Local),
 		FinishedAt: time.Date(2026, 12, 7, 10, 0, 5, 0, time.Local),
+		Quality: collector.QualityReport{Status: "warning", Checked: 2, Passed: 1, Warnings: 1, Issues: []collector.QualityIssue{{
+			ResourceURL: "https://cdn.example.com/missing.jpg", ResourceType: "image",
+			Kind: "missing_file", Message: "下载记录对应的文件不存在",
+		}}},
 	}
 }
 
@@ -114,6 +118,12 @@ func TestMarkdownIncludesPageAndResourceResults(t *testing.T) {
 		"尝试 1 次，耗时 12 ms，HTTP 404，错误类型：http_error",
 		"## 下载统计",
 		"- 成功：2",
+		"## 资料包完整性检查",
+		"检查状态：warning",
+		"已检查：2",
+		"正常：1",
+		"警告：1",
+		"[missing_file] https://cdn.example.com/missing.jpg",
 	} {
 		if !strings.Contains(content, expected) {
 			t.Errorf("Markdown() does not contain %q\n%s", expected, content)
@@ -140,6 +150,10 @@ func TestJSONProducesValidCollectionDocument(t *testing.T) {
 	}
 	if decoded["outputDir"] != "." || decoded["imageDir"] != "images" || decoded["audioDir"] != "audio" {
 		t.Errorf("JSON directory paths should be relative: output=%v images=%v audio=%v", decoded["outputDir"], decoded["imageDir"], decoded["audioDir"])
+	}
+	quality, ok := decoded["quality"].(map[string]any)
+	if !ok || quality["status"] != "warning" || quality["checked"] != float64(2) || quality["passed"] != float64(1) || quality["warnings"] != float64(1) {
+		t.Errorf("quality report was not preserved: %#v", decoded["quality"])
 	}
 	pageDiagnostics, ok := decoded["pageDiagnostics"].(map[string]any)
 	if !ok || pageDiagnostics["httpStatusCode"] != float64(200) || pageDiagnostics["durationMs"] != float64(125) || pageDiagnostics["parseDurationMs"] != float64(16) || pageDiagnostics["redirectCount"] != float64(2) || pageDiagnostics["finalUrl"] != "https://example.com/article" {
