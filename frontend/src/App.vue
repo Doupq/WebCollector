@@ -27,9 +27,13 @@ const resourceEvents = ref<Record<string, { type: string; url: string; status: s
 const latestMessage = ref('等待开始采集')
 
 const isBusy = computed(() => taskStatus.value === 'queued' || taskStatus.value === 'running')
+const downloadStageDone = computed(() =>
+  taskStatus.value === 'completed' ||
+  (downloadProgress.value.total > 0 && downloadProgress.value.completed >= downloadProgress.value.total),
+)
 const progressPercent = computed(() => {
   const total = downloadProgress.value.total
-  if (total <= 0) return 0
+  if (total <= 0) return taskStatus.value === 'completed' ? 100 : 0
   return Math.min(100, Math.round((downloadProgress.value.completed / total) * 100))
 })
 const imageItems = computed(() => Object.values(resourceEvents.value).filter(item => item.type === 'image'))
@@ -257,9 +261,9 @@ onMounted(async () => {
             <div><strong>解析内容</strong><span>{{ pageParseDone ? '已完成' : '等待中' }}</span></div><b>{{ pageParseDone ? '✓' : '2' }}</b>
           </div>
           <div class="pipeline-connector"></div>
-          <div class="pipeline-step" :class="{ 'step-active': taskStatus === 'running' && pageParseDone, 'step-done': taskStatus === 'completed' }">
+          <div class="pipeline-step" :class="{ 'step-active': taskStatus === 'running' && pageParseDone && !downloadStageDone, 'step-done': downloadStageDone }">
             <div class="step-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM8 7V4h8v3M8 12h8M8 16h5"></path></svg></div>
-            <div><strong>下载资源</strong><span>{{ downloadProgress.total ? downloadProgress.completed + ' / ' + downloadProgress.total + ' 项' : '等待中' }}</span></div><b>{{ taskStatus === 'completed' ? '✓' : '3' }}</b>
+            <div><strong>下载资源</strong><span>{{ downloadProgress.total ? downloadProgress.completed + ' / ' + downloadProgress.total + ' 项' : downloadStageDone ? '无需下载资源' : '等待中' }}</span></div><b>{{ downloadStageDone ? '✓' : '3' }}</b>
           </div>
         </div>
 
