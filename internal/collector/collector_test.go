@@ -73,6 +73,10 @@ func TestCollectParsesPageAndDownloadsImagesAndAudio(t *testing.T) {
 	if result.Downloads.Total != 2 || result.Downloads.Succeeded != 2 {
 		t.Fatalf("unexpected download summary: %+v", result.Downloads)
 	}
+	if result.Quality.Status != "passed" || result.Quality.Checked != 2 ||
+		result.Quality.Passed != 2 || result.Quality.Warnings != 0 {
+		t.Fatalf("unexpected resource quality report: %+v", result.Quality)
+	}
 	if _, err := os.Stat(filepath.Join(result.ImageDir, "picture.png")); err != nil {
 		t.Fatalf("image file missing: %v", err)
 	}
