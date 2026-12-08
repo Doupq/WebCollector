@@ -133,7 +133,7 @@ func TestMarkdownIncludesPageAndResourceResults(t *testing.T) {
 		"成功：2",
 		"失败：1",
 		"已跳过：1",
-		"| image | success | cover image.jpg | 5 bytes | abc123cover… |",
+		"| image | success | cover image.jpg | 5 bytes | abc123cover |",
 		"| image | skipped | — | — | — |",
 		"[missing_file] https://cdn.example.com/missing.jpg",
 	} {
