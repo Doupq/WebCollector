@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"fmt"
 	"io"
 	"net/url"
 	"regexp"
@@ -65,12 +66,15 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 	})
 
 	doc.Find("img, picture source").Each(func(_ int, s *goquery.Selection) {
+		if isLikelyNonContentImage(s) {
+			return
+		}
 		for _, attr := range resourceAttributes {
 			if value, exists := s.Attr(attr); exists {
-				addResourceURLs(&result.Images, pageURL, value)
+				addImageResourceURLs(&result.Images, pageURL, value)
 			}
 		}
-		for _, attr := range []string{"srcset", "data-srcset"} {
+		for _, attr := range imageSrcsetAttributes {
 			if value, exists := s.Attr(attr); exists {
 				addSrcsetURLs(&result.Images, pageURL, value)
 			}
@@ -149,6 +153,13 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 
 var resourceAttributes = []string{
 	"src", "data-src", "data-original", "data-lazy-src", "data-url", "data-original-src",
+	"data-lazy", "data-lazyload", "data-img", "data-image", "data-fallback-src",
+	"data-echo", "data-2x", "data-hi-res-src", "data-actualsrc", "data-defer-src",
+}
+
+var imageSrcsetAttributes = []string{
+	"srcset", "data-srcset", "data-lazy-srcset", "data-original-srcset",
+	"data-responsive", "data-responsive-srcset",
 }
 
 var audioAttributes = []string{
@@ -299,6 +310,53 @@ func addResourceURLs(items *[]string, baseURL, rawURL string) {
 	if absolute := resolveURL(baseURL, rawURL); absolute != "" {
 		*items = appendUnique(*items, absolute)
 	}
+}
+
+func addImageResourceURLs(items *[]string, baseURL, rawURL string) {
+	if isLikelyTrackingImageURL(rawURL) {
+		return
+	}
+	addResourceURLs(items, baseURL, rawURL)
+}
+
+func isLikelyNonContentImage(s *goquery.Selection) bool {
+	width, widthOK := positiveHTMLDimension(s, "width")
+	height, heightOK := positiveHTMLDimension(s, "height")
+	if widthOK && heightOK && width <= 1 && height <= 1 {
+		return true
+	}
+	for _, attr := range resourceAttributes {
+		if value, exists := s.Attr(attr); exists && isLikelyTrackingImageURL(value) {
+			return true
+		}
+	}
+	return false
+}
+
+func positiveHTMLDimension(s *goquery.Selection, attr string) (int, bool) {
+	value, exists := s.Attr(attr)
+	if !exists {
+		return 0, false
+	}
+	var dimension int
+	if _, err := fmt.Sscanf(strings.TrimSpace(value), "%d", &dimension); err != nil || dimension <= 0 {
+		return 0, false
+	}
+	return dimension, true
+}
+
+var trackingImagePattern = regexp.MustCompile(`(?i)(^|[/_.-])(pixel|tracking|tracker|beacon|spacer|blank|1x1|clear)([/_.?-]|$)`)
+
+func isLikelyTrackingImageURL(rawURL string) bool {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" || strings.HasPrefix(strings.ToLower(rawURL), "data:") {
+		return true
+	}
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return false
+	}
+	return trackingImagePattern.MatchString(strings.ToLower(parsed.Path))
 }
 
 var cssURLPattern = regexp.MustCompile(`(?i)url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)`)
