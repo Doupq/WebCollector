@@ -130,6 +130,13 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 				addAudioAttributeURLs(&result.Audios, pageURL, value)
 			}
 		}
+		// 通用懒加载属性仅在值明确带有受支持的音频扩展名时采集，
+		// 避免把图片或普通文件误判为音频。
+		for _, attr := range genericAudioResourceAttributes {
+			if value, exists := s.Attr(attr); exists && audioURLPattern.MatchString(value) {
+				addEmbeddedAudioURLs(&result.Audios, pageURL, value)
+			}
+		}
 	})
 	doc.Find("audio, audio source, source[type^='audio/']").Each(func(_ int, s *goquery.Selection) {
 		for _, attr := range resourceAttributes {
@@ -171,9 +178,14 @@ var imageSrcsetAttributes = []string{
 }
 
 var audioAttributes = []string{
-	"data-audio", "data-audio-src", "data-audio-url", "data-mp3",
-	"data-sound", "data-sound-src", "data-track", "data-track-url",
+	"data-audio", "data-audio-src", "data-audio-url", "data-audio-file", "data-audio-source",
+	"data-mp3", "data-sound", "data-sound-src", "data-track", "data-track-url",
+	"data-voice", "data-voice-src", "data-player-src", "data-stream-url",
 	"audio", "audio-src", "audio-url",
+}
+
+var genericAudioResourceAttributes = []string{
+	"data-src", "data-original", "data-lazy-src", "data-url",
 }
 
 var audioURLPattern = regexp.MustCompile(`(?i)(?:https?:)?//[^"'\s<>]*?\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)(?:\?[^"'\s<>]*)?|(?:\.\.?/|/)?[^"'\s<>]*?\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)(?:\?[^"'\s<>]*)?`)
@@ -195,8 +207,15 @@ func addAudioAttributeURLs(items *[]string, baseURL, value string) {
 	if value == "" {
 		return
 	}
-	if strings.Contains(value, ".") || strings.HasPrefix(value, "//") {
+	if audioURLPattern.MatchString(value) {
 		addEmbeddedAudioURLs(items, baseURL, value)
+		return
+	}
+	// Audio-specific attributes may point to extensionless endpoints.
+	if strings.HasPrefix(value, "/") || strings.HasPrefix(value, "./") ||
+		strings.HasPrefix(value, "../") || strings.HasPrefix(value, "http://") ||
+		strings.HasPrefix(value, "https://") || strings.HasPrefix(value, "//") {
+		addResourceURLs(items, baseURL, value)
 	}
 }
 
