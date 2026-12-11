@@ -461,3 +461,50 @@ func TestParseHTMLDoesNotDuplicateParagraphsInsideListItems(t *testing.T) {
 		t.Fatalf("list paragraphs were duplicated: %s", result.Text)
 	}
 }
+
+
+func TestParseHTMLExpandedLazyImagesAndFiltersTrackingPixels(t *testing.T) {
+	html := `
+	<html>
+	<head>
+		<meta property="og:image" content="/images/preview.jpg">
+		<meta property="og:image" content="/images/tracking-beacon.gif">
+		<style>
+			.hero { background-image: url("/images/hero-background.webp"); }
+			.tracker { background-image: url("/images/clear.gif"); }
+		</style>
+	</head>
+	<body>
+		<img data-lazy="/images/lazy-legacy.jpg">
+		<img data-actualsrc="/images/actual.jpg">
+		<img data-defer-src="/images/deferred.jpg">
+		<img data-lazy-srcset="/images/lazy-small.jpg 1x, /images/lazy-large.jpg 2x">
+		<img data-original-srcset="/images/original-small.jpg 480w, /images/original-large.jpg 1200w">
+		<img src="/images/one-pixel.gif" width="1" height="1">
+		<img src="/images/tracking-pixel.gif">
+		<img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==">
+		<img src="/images/portrait-strip.jpg" width="1" height="80">
+	</body>
+	</html>`
+
+	result, err := ParseHTML(html, "https://example.com/article")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+
+	want := []string{
+		"https://example.com/images/lazy-legacy.jpg",
+		"https://example.com/images/actual.jpg",
+		"https://example.com/images/deferred.jpg",
+		"https://example.com/images/lazy-small.jpg",
+		"https://example.com/images/lazy-large.jpg",
+		"https://example.com/images/original-small.jpg",
+		"https://example.com/images/original-large.jpg",
+		"https://example.com/images/portrait-strip.jpg",
+		"https://example.com/images/preview.jpg",
+		"https://example.com/images/hero-background.webp",
+	}
+	if !reflect.DeepEqual(result.Images, want) {
+		t.Fatalf("expanded lazy image extraction mismatch:\n got: %#v\nwant: %#v", result.Images, want)
+	}
+}
