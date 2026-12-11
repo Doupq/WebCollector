@@ -146,6 +146,42 @@ func TestMarkdownIncludesPageAndResourceResults(t *testing.T) {
 	}
 }
 
+func TestResourceManifestPreservesCorrectedExtensionFlag(t *testing.T) {
+	result := testResult(t)
+	download := result.Downloads.Items[0].Download
+	download.FileName = "cover.png"
+	download.Path = filepath.Join(result.ImageDir, "cover.png")
+	download.ExtensionCorrected = true
+
+	manifest := BuildResourceManifest(result)
+	if len(manifest.Items) == 0 || !manifest.Items[0].ExtensionCorrected || manifest.Items[0].FileName != "cover.png" {
+		t.Fatalf("resource manifest lost extension correction metadata: %+v", manifest.Items)
+	}
+
+	markdown, err := Markdown(result)
+	if err != nil {
+		t.Fatalf("Markdown() error = %v", err)
+	}
+	if !strings.Contains(string(markdown), "| image | success | cover.png | jpeg | image/jpeg | 是 |") {
+		t.Errorf("Markdown should mark corrected extensions: %s", markdown)
+	}
+
+	data, err := JSON(result)
+	if err != nil {
+		t.Fatalf("JSON() error = %v", err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	manifestJSON := decoded["resourceManifest"].(map[string]any)
+	items := manifestJSON["items"].([]any)
+	first := items[0].(map[string]any)
+	if first["extensionCorrected"] != true || first["fileName"] != "cover.png" {
+		t.Errorf("JSON manifest should preserve corrected filename metadata: %#v", first)
+	}
+}
+
 func TestJSONProducesValidCollectionDocument(t *testing.T) {
 	result := testResult(t)
 	data, err := JSON(result)
