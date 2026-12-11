@@ -725,3 +725,29 @@ func TestParseHTMLIgnoresUnsupportedBaseHref(t *testing.T) {
 		t.Fatalf("unsupported base href should fall back to page URL:\n got: %#v\nwant: %#v", result.Images, want)
 	}
 }
+
+func TestParseHTMLSrcsetWithDataURLDoesNotCreateSpuriousCandidates(t *testing.T) {
+	html := `<html><body>
+		<img srcset="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw== 1x, /images/real-photo.jpg 2x">
+		<img srcset="/images/first.jpg 1x, /images/second.jpg 2x">
+	</body></html>`
+
+	result, err := ParseHTML(html, "https://example.com/gallery/index.html")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+
+	want := []string{
+		"https://example.com/images/real-photo.jpg",
+		"https://example.com/images/first.jpg",
+		"https://example.com/images/second.jpg",
+	}
+	if !reflect.DeepEqual(result.Images, want) {
+		t.Fatalf("srcset data URL parsing mismatch:\\n got: %#v\\nwant: %#v", result.Images, want)
+	}
+	for _, imageURL := range result.Images {
+		if strings.Contains(imageURL, "R0lGOD") || strings.Contains(imageURL, "base64") {
+			t.Errorf("data URL payload was incorrectly treated as a remote image: %q", imageURL)
+		}
+	}
+}
