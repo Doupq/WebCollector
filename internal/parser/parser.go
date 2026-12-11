@@ -182,8 +182,8 @@ func addAudioAttributeURLs(items *[]string, baseURL, value string) {
 }
 
 var mainContentSelectors = []string{
-	"article", "main", "[role='main']", "#main-content", "#content", "#article",
-	".main-content", ".article-content", ".post-content", ".entry-content", ".markdown-body",
+	"article", "main", "[role='main']", "#main-content", "#content", "#article", "#article-body",
+	".main-content", ".article-content", ".article-body", ".post-content", ".post-body", ".entry-content", ".markdown-body",
 }
 
 var boilerplatePattern = regexp.MustCompile(`(?i)(^|[-_\\s])(nav|navbar|navigation|menu|sidebar|side-bar|footer|header|breadcrumb|breadcrumbs|cookie|consent|popup|modal|advert|advertisement|ads|social-share|share-buttons|related-posts|recommendations|comments?)([-_\\s]|$)`)
