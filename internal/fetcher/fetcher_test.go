@@ -255,3 +255,88 @@ func TestDownloadResourceRemovesInvalidTemporaryFile(t *testing.T) {
 		t.Fatalf("invalid download left a temporary or final file: %#v", entries)
 	}
 }
+
+func TestDownloadResourceDetectsFormatAndCorrectsExtension(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		// The URL and HTTP header claim JPEG, but the downloaded bytes are PNG.
+		w.Header().Set("Content-Type", "image/jpeg; charset=binary")
+		_, _ = w.Write([]byte("\\x89PNG\\r\\n\\x1a\\nvalid-png"))
+	}))
+	defer server.Close()
+
+	dir := t.TempDir()
+	result, err := New(Config{}).DownloadResource(context.Background(), server.URL+"/cover.jpg", dir, ResourceImage)
+	if err != nil {
+		t.Fatalf("DownloadResource() error = %v", err)
+	}
+	if result.FileName != "cover.png" {
+		t.Fatalf("filename should follow detected bytes, got %q", result.FileName)
+	}
+	if result.ContentType != "image/jpeg" {
+		t.Fatalf("declared Content-Type should be preserved, got %q", result.ContentType)
+	}
+	if result.DetectedContentType != "image/png" || result.Format != "png" {
+		t.Fatalf("detected media metadata mismatch: %+v", result)
+	}
+	if !result.ExtensionCorrected {
+		t.Fatal("extension correction should be recorded")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "cover.png")); err != nil {
+		t.Fatalf("corrected file was not saved: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "cover.jpg")); !os.IsNotExist(err) {
+		t.Fatalf("misleading extension should not remain: err=%v", err)
+	}
+}
+
+func TestDetectMediaMetadataRecognizesSupportedFormats(t *testing.T) {
+	tests := []struct {
+		name, contentType, format, extension string
+		data                                []byte
+	}{
+		{"PNG", "image/png", "png", ".png", []byte("\\x89PNG\\r\\n\\x1a\\n")},
+		{"JPEG", "image/jpeg", "jpeg", ".jpg", []byte{0xff, 0xd8, 0xff, 0xe0}},
+		{"GIF", "image/gif", "gif", ".gif", []byte("GIF89a")},
+		{"WebP", "image/webp", "webp", ".webp", []byte("RIFFxxxxWEBP")},
+		{"BMP", "image/bmp", "bmp", ".bmp", []byte("BMxxxx")},
+		{"SVG", "image/svg+xml", "svg", ".svg", []byte("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>")},
+		{"MP3", "audio/mpeg", "mp3", ".mp3", []byte("ID3\\x04\\x00\\x00")},
+		{"WAV", "audio/wav", "wav", ".wav", []byte("RIFFxxxxWAVE")},
+		{"Ogg", "audio/ogg", "ogg", ".ogg", []byte("OggSxxxx")},
+		{"FLAC", "audio/flac", "flac", ".flac", []byte("fLaCxxxx")},
+		{"M4A", "audio/mp4", "m4a", ".m4a", []byte("xxxxftypM4A ")},
+		{"AAC", "audio/aac", "aac", ".aac", []byte{0xff, 0xf1, 0x50, 0x80}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			filePath := filepath.Join(t.TempDir(), "resource.bin")
+			if err := os.WriteFile(filePath, test.data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			contentType, format, extension, err := detectMediaMetadata(filePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if contentType != test.contentType || format != test.format || extension != test.extension {
+				t.Fatalf("metadata = (%q, %q, %q), want (%q, %q, %q)", contentType, format, extension, test.contentType, test.format, test.extension)
+			}
+		})
+	}
+}
+
+func TestReconcileFileExtension(t *testing.T) {
+	tests := []struct {
+		name, extension, want string
+		corrected             bool
+	}{
+		{"cover.jpg", ".png", "cover.png", true},
+		{"cover.png", ".png", "cover.png", false},
+		{"cover", ".webp", "cover.webp", true},
+	}
+	for _, test := range tests {
+		got, corrected := reconcileFileExtension(test.name, test.extension)
+		if got != test.want || corrected != test.corrected {
+			t.Errorf("reconcileFileExtension(%q, %q) = (%q, %v), want (%q, %v)", test.name, test.extension, got, corrected, test.want, test.corrected)
+		}
+	}
+}
