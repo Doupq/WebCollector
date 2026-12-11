@@ -272,8 +272,12 @@ func detectMediaMetadata(filePath string) (contentType, format, extension string
 	if len(data) >= 12 && string(data[4:8]) == "ftyp" {
 		brand := strings.TrimSpace(string(data[8:12]))
 		switch brand {
-		case "M4A", "M4B", "M4P":
+		case "M4A":
 			return "audio/mp4", "m4a", ".m4a", nil
+		case "M4B":
+			return "audio/mp4", "m4b", ".m4b", nil
+		case "M4P":
+			return "audio/mp4", "m4p", ".m4p", nil
 		default:
 			return "video/mp4", "mp4", ".mp4", nil
 		}
