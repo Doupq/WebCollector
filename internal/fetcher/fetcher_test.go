@@ -218,7 +218,6 @@ func TestValidateDownloadedContentRejectsInvalidContent(t *testing.T) {
 		{"image MIME with audio body", "image/jpeg", ResourceImage, []byte("ID3\x04\x00\x00")},
 		{"empty image", "image/png", ResourceImage, nil},
 		{"empty audio", "audio/mpeg", ResourceAudio, nil},
-		{"unsupported declared MIME", "application/pdf", ResourceImage, []byte("\x89PNG\r\n\x1a\n")},
 	}
 
 	for _, test := range tests {
@@ -286,6 +285,53 @@ func TestDownloadResourceDetectsFormatAndCorrectsExtension(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "cover.jpg")); !os.IsNotExist(err) {
 		t.Fatalf("misleading extension should not remain: err=%v", err)
+	}
+}
+
+func TestDownloadResourceUsesSignatureWhenContentTypeIsIncorrectAndAddsExtension(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nvalid-png"))
+	}))
+	defer server.Close()
+
+	dir := t.TempDir()
+	result, err := New(Config{}).DownloadResource(context.Background(), server.URL+"/asset", dir, ResourceImage)
+	if err != nil {
+		t.Fatalf("DownloadResource() should trust a valid image signature: %v", err)
+	}
+	if result.ContentType != "audio/mpeg" {
+		t.Fatalf("server Content-Type should be preserved for diagnostics, got %q", result.ContentType)
+	}
+	if result.DetectedContentType != "image/png" || result.Format != "png" {
+		t.Fatalf("detected format should follow file bytes, got %+v", result)
+	}
+	if result.FileName != "asset.png" || !result.ExtensionCorrected {
+		t.Fatalf("extensionless URL should receive the detected extension, got filename=%q corrected=%v", result.FileName, result.ExtensionCorrected)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "asset.png")); err != nil {
+		t.Fatalf("detected-format file was not saved: %v", err)
+	}
+}
+
+func TestDownloadResourceRejectsUnknownSignatureDespiteMediaContentType(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = io.WriteString(w, "not-a-real-image")
+	}))
+	defer server.Close()
+
+	dir := t.TempDir()
+	_, err := New(Config{}).DownloadResource(context.Background(), server.URL+"/asset.png", dir, ResourceImage)
+	if err == nil || !strings.Contains(err.Error(), ErrInvalidResourceContent.Error()) {
+		t.Fatalf("unknown file signature should be rejected, got %v", err)
+	}
+	entries, readErr := os.ReadDir(dir)
+	if readErr != nil {
+		t.Fatalf("read destination directory: %v", readErr)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("rejected resource left files behind: %#v", entries)
 	}
 }
 
