@@ -3,6 +3,7 @@ package parser
 import (
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"regexp"
 	"strings"
@@ -376,16 +377,41 @@ func addResourceURLs(items *[]string, baseURL, rawURL string) {
 		return
 	}
 	if absolute := resolveURL(baseURL, rawURL); absolute != "" {
-		// URL fragments are client-side identifiers and are never sent in HTTP requests.
-		// Remove them so the same media file referenced with different fragments is
-		// collected only once. Keep query strings because they may select distinct files.
-		if parsed, err := url.Parse(absolute); err == nil {
-			parsed.Fragment = ""
-			parsed.RawFragment = ""
-			absolute = parsed.String()
-		}
+		absolute = normalizeMediaURL(absolute)
 		*items = appendUnique(*items, absolute)
 	}
+}
+
+// normalizeMediaURL canonicalizes only URL components that do not change the
+// requested resource. Query strings and path casing are intentionally preserved.
+func normalizeMediaURL(rawURL string) string {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
+	}
+
+	parsed.Scheme = strings.ToLower(parsed.Scheme)
+	hostname := strings.ToLower(parsed.Hostname())
+	if hostname == "" {
+		return rawURL
+	}
+
+	port := parsed.Port()
+	if (parsed.Scheme == "http" && port == "80") || (parsed.Scheme == "https" && port == "443") {
+		port = ""
+	}
+	if port != "" {
+		parsed.Host = net.JoinHostPort(hostname, port)
+	} else if strings.Contains(hostname, ":") {
+		parsed.Host = "[" + hostname + "]"
+	} else {
+		parsed.Host = hostname
+	}
+
+	// Fragments are client-side identifiers and are never sent in HTTP requests.
+	parsed.Fragment = ""
+	parsed.RawFragment = ""
+	return parsed.String()
 }
 
 func addImageResourceURLs(items *[]string, baseURL, rawURL string) {
