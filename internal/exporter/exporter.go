@@ -35,7 +35,7 @@ type ResourceManifestItem struct {
 	ContentType         string               `json:"contentType,omitempty"`
 	DetectedContentType string               `json:"detectedContentType,omitempty"`
 	Format              string               `json:"format,omitempty"`
-	ExtensionCorrected  bool                 `json:"extensionCorrected,omitempty"`
+	ExtensionCorrected  bool                 `json:"extensionCorrected"`
 	Size                int64                `json:"size,omitempty"`
 	SHA256         string               `json:"sha256,omitempty"`
 	Attempts       int                  `json:"attempts"`
