@@ -519,10 +519,10 @@ func TestParseHTMLExtractsLinkedOriginalImages(t *testing.T) {
 	result, err := ParseHTML(html, "https://example.com/gallery/index.html")
 	if err != nil { t.Fatalf("ParseHTML() error = %v", err) }
 	want := []string{
-		"https://example.com/gallery/thumb/001.jpg",
 		"https://example.com/gallery/img/001.jpg",
-		"https://example.com/thumb/002.webp",
 		"https://example.com/gallery/002.webp?size=large",
+		"https://example.com/gallery/thumb/001.jpg",
+		"https://example.com/thumb/002.webp",
 	}
 	if !reflect.DeepEqual(result.Images, want) {
 		t.Fatalf("linked original image extraction mismatch:\\n got: %#v\\nwant: %#v", result.Images, want)
