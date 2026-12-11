@@ -254,6 +254,9 @@ func detectMediaMetadata(filePath string) (contentType, format, extension string
 	if len(data) >= 3 && string(data[:3]) == "ID3" {
 		return "audio/mpeg", "mp3", ".mp3", nil
 	}
+	if len(data) >= 2 && data[0] == 0xff && data[1]&0xf6 == 0xf0 {
+		return "audio/aac", "aac", ".aac", nil
+	}
 	if len(data) >= 2 && data[0] == 0xff && data[1]&0xe0 == 0xe0 {
 		return "audio/mpeg", "mp3", ".mp3", nil
 	}
@@ -272,9 +275,6 @@ func detectMediaMetadata(filePath string) (contentType, format, extension string
 			return "audio/mp4", "m4a", ".m4a", nil
 		}
 		return "video/mp4", "mp4", ".mp4", nil
-	}
-	if len(data) >= 2 && data[0] == 0xff && data[1]&0xf6 == 0xf0 {
-		return "audio/aac", "aac", ".aac", nil
 	}
 	return "", "", "", nil
 }
