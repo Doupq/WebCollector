@@ -497,6 +497,9 @@ func looksLikeAudio(data []byte) bool {
 	if len(data) >= 4 && string(data[:4]) == "fLaC" {
 		return true
 	}
+	if len(data) >= 2 && data[0] == 0xff && data[1]&0xf6 == 0xf0 {
+		return true
+	}
 	if len(data) >= 12 && string(data[4:8]) == "ftyp" {
 		return true
 	}
