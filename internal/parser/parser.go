@@ -412,13 +412,16 @@ func normalizeMediaURL(rawURL string) string {
 	if (parsed.Scheme == "http" && port == "80") || (parsed.Scheme == "https" && port == "443") {
 		port = ""
 	}
+	host := hostname
 	if port != "" {
-		parsed.Host = net.JoinHostPort(hostname, port)
+		host = net.JoinHostPort(hostname, port)
 	} else if strings.Contains(hostname, ":") {
-		parsed.Host = "[" + hostname + "]"
-	} else {
-		parsed.Host = hostname
+		host = "[" + hostname + "]"
 	}
+	if parsed.User != nil {
+		host = parsed.User.String() + "@" + host
+	}
+	parsed.Host = host
 
 	// Fragments are client-side identifiers and are never sent in HTTP requests.
 	parsed.Fragment = ""
