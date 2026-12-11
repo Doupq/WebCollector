@@ -230,7 +230,19 @@ func isBareAudioExtensionHost(rawURL string) bool {
 }
 
 var audioExtensionHostPattern = regexp.MustCompile(`(?i)\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)$`)
+func hasUnsupportedURLScheme(rawURL string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return true
+	}
+	return parsed.Scheme != "" && parsed.Scheme != "http" && parsed.Scheme != "https"
+}
+
 func addAudioURLList(items *[]string, baseURL, value string) {
+	value = strings.TrimSpace(value)
+	if hasUnsupportedURLScheme(value) {
+		return
+	}
 	// Some players store multiple tracks as a comma-separated attribute/config value.
 	// Split before URL resolution so the list is never mistaken for one malformed URL.
 	for _, candidate := range strings.Split(value, ",") {
@@ -244,7 +256,7 @@ func addAudioURLList(items *[]string, baseURL, value string) {
 
 func addAudioAttributeURLs(items *[]string, baseURL, value string) {
 	value = strings.TrimSpace(value)
-	if value == "" {
+	if value == "" || hasUnsupportedURLScheme(value) {
 		return
 	}
 	// Handle each track separately; a single attribute may mix file extensions and API endpoints.
