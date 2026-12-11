@@ -186,7 +186,7 @@ var mainContentSelectors = []string{
 	".main-content", ".article-content", ".article-body", ".post-content", ".post-body", ".entry-content", ".markdown-body",
 }
 
-var boilerplatePattern = regexp.MustCompile(`(?i)(^|[-_\\s])(nav|navbar|navigation|menu|sidebar|side-bar|footer|header|breadcrumb|breadcrumbs|cookie|consent|popup|modal|advert|advertisement|ads|social-share|share-buttons|related-posts|recommendations|comments?)([-_\\s]|$)`)
+var boilerplatePattern = regexp.MustCompile(`(?i)(^|[-_\s])(nav|navbar|navigation|menu|sidebar|side-bar|footer|header|breadcrumb|breadcrumbs|cookie|consent|popup|modal|advert|advertisement|ads|social-share|share-buttons|related-posts|recommendations|comments?)([-_\s]|$)`)
 
 func isBoilerplateElement(s *goquery.Selection) bool {
 	if _, hidden := s.Attr("hidden"); hidden {
