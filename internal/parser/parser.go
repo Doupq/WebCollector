@@ -99,7 +99,7 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 			}
 		case "og:audio", "og:audio:secure_url", "twitter:player:stream":
 			if value, exists := s.Attr("content"); exists {
-				addResourceURLs(&result.Audios, pageURL, value)
+				addAudioURLList(&result.Audios, pageURL, value)
 			}
 		}
 	})
@@ -119,7 +119,7 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 				addSrcsetURLs(&result.Images, pageURL, value)
 			}
 		case "audio":
-			addResourceURLs(&result.Audios, pageURL, href)
+			addAudioURLList(&result.Audios, pageURL, href)
 		}
 	})
 
@@ -141,7 +141,7 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 	doc.Find("audio, audio source, source[type^='audio/']").Each(func(_ int, s *goquery.Selection) {
 		for _, attr := range resourceAttributes {
 			if value, exists := s.Attr(attr); exists {
-				addResourceURLs(&result.Audios, pageURL, value)
+				addAudioURLList(&result.Audios, pageURL, value)
 			}
 		}
 	})
