@@ -226,12 +226,18 @@ func addAudioAttributeURLs(items *[]string, baseURL, value string) {
 	if value == "" {
 		return
 	}
-	if audioURLPattern.MatchString(value) {
-		addEmbeddedAudioURLs(items, baseURL, value)
-		return
+	// Handle each track separately; a single attribute may mix file extensions and API endpoints.
+	for _, candidate := range strings.Split(value, ",") {
+		candidate = strings.TrimSpace(candidate)
+		if candidate == "" {
+			continue
+		}
+		if audioURLPattern.MatchString(candidate) {
+			addEmbeddedAudioURLs(items, baseURL, candidate)
+		} else {
+			addAudioURLList(items, baseURL, candidate)
+		}
 	}
-	// Audio-specific attributes may point to extensionless endpoints, including lists.
-	addAudioURLList(items, baseURL, value)
 }
 
 var mainContentSelectors = []string{
