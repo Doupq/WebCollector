@@ -63,7 +63,7 @@ func testResult(t *testing.T) *collector.CollectResult {
 					Attempts:       1,
 					HTTPStatusCode: 200,
 					DurationMs:     18,
-					Download: &fetcher.DownloadResult{URL: "https://cdn.example.com/cover.jpg", Path: imagePath, FileName: "cover image.jpg", ContentType: "image/jpeg", Size: 5, SHA256: "abc123cover", HTTPStatusCode: 200, DurationMs: 18},
+					Download: &fetcher.DownloadResult{URL: "https://cdn.example.com/cover.jpg", Path: imagePath, FileName: "cover image.jpg", ContentType: "image/jpeg", DetectedContentType: "image/jpeg", Format: "jpeg", Size: 5, SHA256: "abc123cover", HTTPStatusCode: 200, DurationMs: 18},
 				},
 				{
 					Resource: fetcher.Resource{URL: "https://cdn.example.com/missing.jpg", Type: fetcher.ResourceImage},
@@ -77,7 +77,7 @@ func testResult(t *testing.T) *collector.CollectResult {
 				{
 					Resource: fetcher.Resource{URL: "https://cdn.example.com/lesson.mp3", Type: fetcher.ResourceAudio},
 					Status:   fetcher.BatchSucceeded,
-					Download: &fetcher.DownloadResult{URL: "https://cdn.example.com/lesson.mp3", Path: audioPath, FileName: "lesson.mp3", ContentType: "audio/mpeg", Size: 5, SHA256: "abc123audio"},
+					Download: &fetcher.DownloadResult{URL: "https://cdn.example.com/lesson.mp3", Path: audioPath, FileName: "lesson.mp3", ContentType: "audio/mpeg", DetectedContentType: "audio/mpeg", Format: "mp3", Size: 5, SHA256: "abc123audio"},
 				},
 				{
 					Resource: fetcher.Resource{URL: "https://cdn.example.com/cover-copy.jpg", Type: fetcher.ResourceImage},
@@ -133,7 +133,7 @@ func TestMarkdownIncludesPageAndResourceResults(t *testing.T) {
 		"成功：2",
 		"失败：1",
 		"已跳过：1",
-		"| image | success | cover image.jpg | 5 bytes | abc123cover |",
+		"| image | success | cover image.jpg | jpeg | image/jpeg | 否 | 5 bytes | abc123cover |",
 		"| image | skipped | — | — | — |",
 		"[missing_file] https://cdn.example.com/missing.jpg",
 	} {
@@ -175,7 +175,7 @@ func TestJSONProducesValidCollectionDocument(t *testing.T) {
 	manifestImage, ok := manifestItems[0].(map[string]any)
 	if !ok || manifestImage["type"] != "image" || manifestImage["status"] != "success" ||
 		manifestImage["localPath"] != "images/cover image.jpg" || manifestImage["size"] != float64(5) ||
-		manifestImage["sha256"] != "abc123cover" || manifestImage["contentType"] != "image/jpeg" {
+		manifestImage["sha256"] != "abc123cover" || manifestImage["contentType"] != "image/jpeg" || manifestImage["detectedContentType"] != "image/jpeg" || manifestImage["format"] != "jpeg" {
 		t.Errorf("successful resource manifest entry is incorrect: %#v", manifestItems[0])
 	}
 	manifestSkipped, ok := manifestItems[3].(map[string]any)
