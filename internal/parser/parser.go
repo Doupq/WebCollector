@@ -61,6 +61,10 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 		if href, exists := s.Attr("href"); exists {
 			if absolute := resolveURL(pageURL, href); absolute != "" {
 				result.Links = appendUnique(result.Links, absolute)
+				// 画廊链接通常指向原图，而 img/src 指向缩略图。
+				if isLikelyImageURL(absolute) {
+					addImageResourceURLs(&result.Images, pageURL, href)
+				}
 			}
 		}
 	})
@@ -329,11 +333,6 @@ func isLikelyNonContentImage(s *goquery.Selection) bool {
 	if widthOK && heightOK && width <= 1 && height <= 1 {
 		return true
 	}
-	for _, attr := range imageResourceAttributes {
-		if value, exists := s.Attr(attr); exists && isLikelyTrackingImageURL(value) {
-			return true
-		}
-	}
 	return false
 }
 
@@ -350,6 +349,16 @@ func positiveHTMLDimension(s *goquery.Selection, attr string) (int, bool) {
 }
 
 var trackingImagePattern = regexp.MustCompile(`(?i)(?:^|/)(?:pixel|tracking|tracker|beacon|spacer|blank|1x1)(?:[-_.](?:tracking|tracker|beacon|pixel|[0-9]+x[0-9]+))*\.(?:gif|png|jpe?g|webp)(?:$|\?)`)
+var placeholderImagePattern = regexp.MustCompile(`(?i)(?:^|/)placeholder(?:[-_.][^/]*)?\\.(?:gif|png|jpe?g|webp|avif)(?:$|\\?)`)
+var imageFileExtensionPattern = regexp.MustCompile(`(?i)\\.(?:avif|bmp|gif|jpe?g|png|svg|webp)(?:$|[?#])`)
+
+func isLikelyImageURL(rawURL string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return false
+	}
+	return imageFileExtensionPattern.MatchString(parsed.Path)
+}
 
 func isLikelyTrackingImageURL(rawURL string) bool {
 	rawURL = strings.TrimSpace(rawURL)
@@ -360,7 +369,8 @@ func isLikelyTrackingImageURL(rawURL string) bool {
 	if err != nil {
 		return false
 	}
-	return trackingImagePattern.MatchString(strings.ToLower(parsed.Path))
+	path := strings.ToLower(parsed.Path)
+	return trackingImagePattern.MatchString(path) || placeholderImagePattern.MatchString(path)
 }
 
 var cssURLPattern = regexp.MustCompile(`(?i)url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)`)
