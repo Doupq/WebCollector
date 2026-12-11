@@ -409,3 +409,55 @@ func TestParseHTMLRemovesPlayerControlLabels(t *testing.T) {
 		t.Fatalf("player labels were not cleaned correctly:\n got: %q\nwant: %q", result.Text, expected)
 	}
 }
+
+
+func TestParseHTMLDetectsCommonArticleContainers(t *testing.T) {
+	html := `
+	<html><body>
+		<div class="site-header"><p>Site header should be removed.</p></div>
+		<div class="primary-navigation"><p>Navigation should be removed.</p></div>
+		<div class="layout">
+			<aside class="sidebar"><p>Sidebar recommendations should be removed.</p></aside>
+			<div class="entry-content">
+				<h1>Article title</h1>
+				<p>This is the first article paragraph with useful information.</p>
+				<h2>Details</h2>
+				<p>This is the second paragraph.</p>
+				<ul><li>First item</li><li>Second item</li></ul>
+			</div>
+			<div class="related-posts"><p>Related content should be removed.</p></div>
+		</div>
+		<div class="site-footer"><p>Footer should be removed.</p></div>
+	</body></html>`
+
+	result, err := ParseHTML(html, "https://example.com/article")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	for _, unwanted := range []string{"Site header", "Navigation should", "Sidebar recommendations", "Related content", "Footer should"} {
+		if strings.Contains(result.Text, unwanted) {
+			t.Errorf("main text contains boilerplate %q: %s", unwanted, result.Text)
+		}
+	}
+	for _, expected := range []string{"# Article title", "first article paragraph", "## Details", "- First item", "- Second item"} {
+		if !strings.Contains(result.Text, expected) {
+			t.Errorf("main text does not contain %q: %s", expected, result.Text)
+		}
+	}
+}
+
+func TestParseHTMLDoesNotDuplicateParagraphsInsideListItems(t *testing.T) {
+	html := `
+	<html><body><main>
+		<h1>Lesson</h1>
+		<ul><li><p>First list paragraph.</p></li><li><p>Second list paragraph.</p></li></ul>
+	</main></body></html>`
+
+	result, err := ParseHTML(html, "https://example.com/lesson")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	if strings.Count(result.Text, "First list paragraph.") != 1 || strings.Count(result.Text, "Second list paragraph.") != 1 {
+		t.Fatalf("list paragraphs were duplicated: %s", result.Text)
+	}
+}
