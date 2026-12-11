@@ -72,7 +72,10 @@ type DownloadResult struct {
 	URL            string `json:"url"`
 	Path           string `json:"path"`
 	FileName       string `json:"fileName"`
-	ContentType    string `json:"contentType"`
+	ContentType         string `json:"contentType"`
+	DetectedContentType string `json:"detectedContentType,omitempty"`
+	Format              string `json:"format,omitempty"`
+	ExtensionCorrected  bool   `json:"extensionCorrected,omitempty"`
 	Size           int64  `json:"size"`
 	SHA256         string `json:"sha256"`
 	HTTPStatusCode int    `json:"httpStatusCode"`
@@ -184,6 +187,15 @@ func (d *Downloader) download(ctx context.Context, rawURL string, destDir string
 		}
 	}
 
+	detectedContentType, format, detectedExtension, detectErr := detectMediaMetadata(tempPath)
+	if detectErr != nil {
+		return nil, fmt.Errorf("detect downloaded resource format: %w", detectErr)
+	}
+	extensionCorrected := false
+	if detectedExtension != "" {
+		fileName, extensionCorrected = reconcileFileExtension(fileName, detectedExtension)
+	}
+
 	finalPath, err := saveWithoutOverwrite(tempPath, destDir, fileName)
 	if err != nil {
 		return nil, fmt.Errorf("save downloaded resource: %w", err)
@@ -193,12 +205,94 @@ func (d *Downloader) download(ctx context.Context, rawURL string, destDir string
 		URL:         parsedURL.String(),
 		Path:        finalPath,
 		FileName:    filepath.Base(finalPath),
-		ContentType: contentType,
-		Size:           written,
+		ContentType:         contentType,
+		DetectedContentType: detectedContentType,
+		Format:              format,
+		ExtensionCorrected:  extensionCorrected,
+		Size:                written,
 		SHA256:         fmt.Sprintf("%x", hash.Sum(nil)),
 		HTTPStatusCode: response.StatusCode,
 		DurationMs:     time.Since(startedAt).Milliseconds(),
 	}, nil
+}
+
+// detectMediaMetadata identifies a supported media format from its file signature.
+func detectMediaMetadata(filePath string) (contentType, format, extension string, err error) {
+	file, err := os.Open(filePath)
+	if err != nil {
+		return "", "", "", err
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, 4096))
+	if err != nil {
+		return "", "", "", err
+	}
+	if len(data) == 0 {
+		return "", "", "", nil
+	}
+
+	if len(data) >= 8 && string(data[:8]) == "\x89PNG\r\n\x1a\n" {
+		return "image/png", "png", ".png", nil
+	}
+	if len(data) >= 3 && data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff {
+		return "image/jpeg", "jpeg", ".jpg", nil
+	}
+	if len(data) >= 6 && (string(data[:6]) == "GIF87a" || string(data[:6]) == "GIF89a") {
+		return "image/gif", "gif", ".gif", nil
+	}
+	if len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP" {
+		return "image/webp", "webp", ".webp", nil
+	}
+	if len(data) >= 2 && string(data[:2]) == "BM" {
+		return "image/bmp", "bmp", ".bmp", nil
+	}
+	trimmed := strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff"))
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(lower, "<svg") || (strings.HasPrefix(lower, "<?xml") && strings.Contains(lower, "<svg")) {
+		return "image/svg+xml", "svg", ".svg", nil
+	}
+	if len(data) >= 3 && string(data[:3]) == "ID3" {
+		return "audio/mpeg", "mp3", ".mp3", nil
+	}
+	if len(data) >= 2 && data[0] == 0xff && data[1]&0xe0 == 0xe0 {
+		return "audio/mpeg", "mp3", ".mp3", nil
+	}
+	if len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WAVE" {
+		return "audio/wav", "wav", ".wav", nil
+	}
+	if len(data) >= 4 && string(data[:4]) == "OggS" {
+		return "audio/ogg", "ogg", ".ogg", nil
+	}
+	if len(data) >= 4 && string(data[:4]) == "fLaC" {
+		return "audio/flac", "flac", ".flac", nil
+	}
+	if len(data) >= 12 && string(data[4:8]) == "ftyp" {
+		brand := strings.TrimSpace(string(data[8:12]))
+		if strings.HasPrefix(brand, "M4") || brand == "isom" || brand == "mp41" || brand == "mp42" {
+			return "audio/mp4", "m4a", ".m4a", nil
+		}
+		return "video/mp4", "mp4", ".mp4", nil
+	}
+	if len(data) >= 2 && data[0] == 0xff && data[1]&0xf6 == 0xf0 {
+		return "audio/aac", "aac", ".aac", nil
+	}
+	return "", "", "", nil
+}
+
+// reconcileFileExtension aligns a filename with the detected media signature.
+func reconcileFileExtension(fileName, detectedExtension string) (string, bool) {
+	if detectedExtension == "" {
+		return fileName, false
+	}
+	currentExtension := strings.ToLower(filepath.Ext(fileName))
+	if currentExtension == detectedExtension {
+		return fileName, false
+	}
+	base := strings.TrimSuffix(fileName, filepath.Ext(fileName))
+	if base == "" {
+		base = "resource"
+	}
+	return base + detectedExtension, true
 }
 
 func normalizeContentType(value string) string {
