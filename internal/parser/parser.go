@@ -207,9 +207,9 @@ func selectMainContent(doc *goquery.Document) *goquery.Selection {
 		doc.Find(selector).Each(func(_ int, candidate *goquery.Selection) {
 			score := scoreContentCandidate(candidate)
 			if score > bestScore {
-					bestScore = score
-					best = candidate
-				}
+				bestScore = score
+				best = candidate
+			}
 		})
 	}
 	if best != nil && bestScore > 0 {
