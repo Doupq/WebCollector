@@ -547,6 +547,39 @@ func TestParseHTMLFiltersPlaceholderImagesButKeepsRealLazyImage(t *testing.T) {
 	}
 }
 
+func TestParseHTMLCommaSeparatedAudioPlayerSources(t *testing.T) {
+	html := `
+	<html><head>
+		<script>
+			window.playerConfig = {
+				"audio": "/audio/three.mp3,/audio/four.mp3"
+			};
+		</script>
+	</head><body>
+		<div data-audio="/audio/one.mp3,/audio/two.mp3"></div>
+	</body></html>`
+
+	result, err := ParseHTML(html, "https://example.com/player/index.html")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+
+	want := []string{
+		"https://example.com/audio/three.mp3",
+		"https://example.com/audio/four.mp3",
+		"https://example.com/audio/one.mp3",
+		"https://example.com/audio/two.mp3",
+	}
+	if !reflect.DeepEqual(result.Audios, want) {
+		t.Fatalf("comma-separated audio sources mismatch:\\n got: %#v\\nwant: %#v", result.Audios, want)
+	}
+	for _, audioURL := range result.Audios {
+		if strings.Contains(audioURL, ",") {
+			t.Errorf("audio URL contains an unparsed list separator: %q", audioURL)
+		}
+	}
+}
+
 func TestParseHTMLExpandedAudioAttributesAndPlayerConfig(t *testing.T) {
 	html := `
 	<html><head>
