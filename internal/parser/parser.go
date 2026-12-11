@@ -368,6 +368,14 @@ func addResourceURLs(items *[]string, baseURL, rawURL string) {
 		return
 	}
 	if absolute := resolveURL(baseURL, rawURL); absolute != "" {
+		// URL fragments are client-side identifiers and are never sent in HTTP requests.
+		// Remove them so the same media file referenced with different fragments is
+		// collected only once. Keep query strings because they may select distinct files.
+		if parsed, err := url.Parse(absolute); err == nil {
+			parsed.Fragment = ""
+			parsed.RawFragment = ""
+			absolute = parsed.String()
+		}
 		*items = appendUnique(*items, absolute)
 	}
 }
