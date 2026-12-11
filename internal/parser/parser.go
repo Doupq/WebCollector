@@ -40,6 +40,14 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 	result.Description, _ = doc.Find(`meta[name="description"]`).First().Attr("content")
 	result.Description = strings.TrimSpace(result.Description)
 
+	// Respect the document's first <base href> when resolving relative links and media.
+	// Keep result.URL as the original page URL; only the resolution base changes.
+	if baseHref, exists := doc.Find("base[href]").First().Attr("href"); exists {
+		if effectiveBase := resolveURL(pageURL, baseHref); effectiveBase != "" {
+			pageURL = effectiveBase
+		}
+	}
+
 	// 在移除脚本节点前扫描内嵌脚本，提取其中明确声明的音频 URL。
 	doc.Find("script").Each(func(_ int, s *goquery.Selection) {
 		addEmbeddedAudioURLs(&result.Audios, pageURL, s.Text())
