@@ -32,8 +32,11 @@ type ResourceManifestItem struct {
 	Status         fetcher.BatchStatus  `json:"status"`
 	LocalPath      string               `json:"localPath,omitempty"`
 	FileName       string               `json:"fileName,omitempty"`
-	ContentType    string               `json:"contentType,omitempty"`
-	Size           int64                `json:"size,omitempty"`
+	ContentType         string               `json:"contentType,omitempty"`
+	DetectedContentType string               `json:"detectedContentType,omitempty"`
+	Format              string               `json:"format,omitempty"`
+	ExtensionCorrected  bool                 `json:"extensionCorrected,omitempty"`
+	Size                int64                `json:"size,omitempty"`
 	SHA256         string               `json:"sha256,omitempty"`
 	Attempts       int                  `json:"attempts"`
 	HTTPStatusCode int                  `json:"httpStatusCode,omitempty"`
@@ -66,6 +69,9 @@ func BuildResourceManifest(result *collector.CollectResult) ResourceManifest {
 			entry.LocalPath = relativeResourcePath(result.OutputDir, item.Download.Path)
 			entry.FileName = item.Download.FileName
 			entry.ContentType = item.Download.ContentType
+			entry.DetectedContentType = item.Download.DetectedContentType
+			entry.Format = item.Download.Format
+			entry.ExtensionCorrected = item.Download.ExtensionCorrected
 			entry.Size = item.Download.Size
 			entry.SHA256 = item.Download.SHA256
 		}
@@ -203,15 +209,21 @@ func Markdown(result *collector.CollectResult) ([]byte, error) {
 	fmt.Fprintf(&output, "- 已取消：%d\n", manifest.Canceled)
 	fmt.Fprintf(&output, "- 已跳过：%d\n", manifest.Skipped)
 	if len(manifest.Items) > 0 {
-		output.WriteString("\n| 类型 | 状态 | 文件名 | 大小 | SHA256 |\n|---|---|---|---:|---|\n")
+		output.WriteString("\n| 类型 | 状态 | 文件名 | 格式 | 检测 MIME | 扩展名修正 | 大小 | SHA256 |\n|---|---|---|---|---|---|---:|---|\n")
 		for _, item := range manifest.Items {
 			name := item.FileName
 			if name == "" { name = "—" }
 			size := "—"
 			if item.Size > 0 { size = fmt.Sprintf("%d bytes", item.Size) }
+			format := item.Format
+			if format == "" { format = "—" }
+			detectedType := item.DetectedContentType
+			if detectedType == "" { detectedType = "—" }
+			corrected := "否"
+			if item.ExtensionCorrected { corrected = "是" }
 			checksum := item.SHA256
 			if checksum == "" { checksum = "—" } else if len(checksum) > 12 { checksum = checksum[:12] + "…" }
-			fmt.Fprintf(&output, "| %s | %s | %s | %s | %s |\n", item.Type, item.Status, escapeMarkdown(name), size, checksum)
+			fmt.Fprintf(&output, "| %s | %s | %s | %s | %s | %s | %s | %s |\n", item.Type, item.Status, escapeMarkdown(name), format, detectedType, corrected, size, checksum)
 		}
 	}
 
