@@ -471,7 +471,7 @@ func TestParseHTMLExpandedLazyImagesAndFiltersTrackingPixels(t *testing.T) {
 		<meta property="og:image" content="/images/tracking-beacon.gif">
 		<style>
 			.hero { background-image: url("/images/hero-background.webp"); }
-			.tracker { background-image: url("/images/clear.gif"); }
+			.tracker { background-image: url("/images/spacer.gif"); }
 		</style>
 	</head>
 	<body>
