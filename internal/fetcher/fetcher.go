@@ -424,9 +424,9 @@ func saveWithoutOverwrite(tempPath string, destDir string, fileName string) (str
 }
 
 
-// validateDownloadedContent checks both the server's declared media type and
-// the downloaded file signature. Generic or missing Content-Type headers are
-// accepted when the file signature is recognizable.
+// validateDownloadedContent treats the downloaded file signature as authoritative.
+// Servers sometimes return an incorrect or generic Content-Type; a resource is
+// accepted only when its bytes match the expected media category.
 func validateDownloadedContent(filePath, contentType string, expected ResourceType) error {
 	file, err := os.Open(filePath)
 	if err != nil {
@@ -439,16 +439,6 @@ func validateDownloadedContent(filePath, contentType string, expected ResourceTy
 	}
 	if len(data) == 0 {
 		return fmt.Errorf("%w: downloaded file is empty", ErrInvalidResourceContent)
-	}
-
-	declared := strings.ToLower(strings.TrimSpace(contentType))
-	if declared != "" && declared != "application/octet-stream" && declared != "binary/octet-stream" {
-		if expected == ResourceImage && !strings.HasPrefix(declared, "image/") {
-			return fmt.Errorf("%w: expected image but server returned %q", ErrInvalidResourceContent, declared)
-		}
-		if expected == ResourceAudio && !strings.HasPrefix(declared, "audio/") && declared != "video/mp4" {
-			return fmt.Errorf("%w: expected audio but server returned %q", ErrInvalidResourceContent, declared)
-		}
 	}
 
 	if expected == ResourceImage && !looksLikeImage(data) {
