@@ -271,12 +271,29 @@ func detectMediaMetadata(filePath string) (contentType, format, extension string
 	}
 	if len(data) >= 12 && string(data[4:8]) == "ftyp" {
 		brand := strings.TrimSpace(string(data[8:12]))
-		if strings.HasPrefix(brand, "M4") || brand == "isom" || brand == "mp41" || brand == "mp42" {
+		switch brand {
+		case "M4A", "M4B", "M4P":
 			return "audio/mp4", "m4a", ".m4a", nil
+		default:
+			return "video/mp4", "mp4", ".mp4", nil
 		}
-		return "video/mp4", "mp4", ".mp4", nil
 	}
 	return "", "", "", nil
+}
+
+// isAudioMP4 recognizes audio-specific ISO BMFF major brands. Generic MP4
+// brands such as isom, mp41, and mp42 do not prove that a file contains audio.
+func isAudioMP4(data []byte) bool {
+	if len(data) < 12 || string(data[4:8]) != "ftyp" {
+		return false
+	}
+	brand := strings.TrimSpace(string(data[8:12]))
+	switch brand {
+	case "M4A", "M4B", "M4P":
+		return true
+	default:
+		return false
+	}
 }
 
 // reconcileFileExtension aligns a filename with the detected media signature.
@@ -427,7 +444,7 @@ func saveWithoutOverwrite(tempPath string, destDir string, fileName string) (str
 // validateDownloadedContent treats the downloaded file signature as authoritative.
 // Servers sometimes return an incorrect or generic Content-Type; a resource is
 // accepted only when its bytes match the expected media category.
-func validateDownloadedContent(filePath, contentType string, expected ResourceType) error {
+func validateDownloadedContent(filePath, _ string, expected ResourceType) error {
 	file, err := os.Open(filePath)
 	if err != nil {
 		return fmt.Errorf("open downloaded resource for validation: %w", err)
@@ -490,7 +507,7 @@ func looksLikeAudio(data []byte) bool {
 	if len(data) >= 2 && data[0] == 0xff && data[1]&0xf6 == 0xf0 {
 		return true
 	}
-	if len(data) >= 12 && string(data[4:8]) == "ftyp" {
+	if isAudioMP4(data) {
 		return true
 	}
 	return false
