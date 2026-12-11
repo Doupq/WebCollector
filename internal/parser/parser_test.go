@@ -616,3 +616,32 @@ func TestParseHTMLExpandedAudioAttributesAndPlayerConfig(t *testing.T) {
 		t.Fatalf("expanded audio extraction mismatch:\\n got: %#v\\nwant: %#v", result.Audios, want)
 	}
 }
+
+
+func TestParseHTMLFiltersBareAudioExtensionHost(t *testing.T) {
+	html := `<html><head>
+		<meta property="og:audio" content="http://media.wav">
+		<script>
+			window.playerConfig = {
+				"audio": "http://media.wav,/audio/valid.mp3"
+			};
+		</script>
+	</head><body>
+		<div data-audio="http://media.wav,/audio/track.mp3"></div>
+		<audio src="http://media.wav"></audio>
+		<audio src="/api/audio/stream"></audio>
+	</body></html>`
+
+	result, err := ParseHTML(html, "https://example.com/player/index.html")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	want := []string{
+		"https://example.com/audio/valid.mp3",
+		"https://example.com/audio/track.mp3",
+		"https://example.com/api/audio/stream",
+	}
+	if !reflect.DeepEqual(result.Audios, want) {
+		t.Fatalf("bare audio-extension host filtering mismatch:\\n got: %#v\\nwant: %#v", result.Audios, want)
+	}
+}
