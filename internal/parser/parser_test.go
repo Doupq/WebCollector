@@ -755,7 +755,7 @@ func TestParseHTMLSrcsetWithDataURLDoesNotCreateSpuriousCandidates(t *testing.T)
 
 func TestParseHTMLSrcsetWithCommaContainingSVGDataURL(t *testing.T) {
 	html := `<html><body>
-		<img srcset="data:image/svg+xml,<svg viewBox='0,0,1,1'></svg> 1x, /images/real-photo.jpg 2x">
+		<img srcset="data:image/svg+xml,%3Csvg%20viewBox%3D%220%2C0%2C1%2C1%22%3E%3C%2Fsvg%3E 1x, /images/real-photo.jpg 2x">
 		<img srcset="/images/first.jpg 400w, /images/second.jpg 800w">
 	</body></html>`
 
