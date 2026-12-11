@@ -480,7 +480,11 @@ func splitSrcsetCandidates(srcset string) []string {
 		}
 
 		urlStart := i
+		isDataURL := strings.HasPrefix(strings.ToLower(srcset[i:]), "data:")
 		for i < len(srcset) && srcset[i] != ' ' && srcset[i] != '\t' && srcset[i] != '\n' && srcset[i] != '\r' && srcset[i] != '\f' {
+			if !isDataURL && srcset[i] == ',' {
+				break
+			}
 			i++
 		}
 		urlToken := srcset[urlStart:i]
