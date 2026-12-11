@@ -214,6 +214,7 @@ func TestValidateDownloadedContentRejectsInvalidContent(t *testing.T) {
 		{"HTML returned as audio", "text/html", ResourceAudio, []byte("<!doctype html><html></html>")},
 		{"image MIME with HTML body", "image/png", ResourceImage, []byte("<html>proxy error</html>")},
 		{"audio MIME with image body", "audio/mpeg", ResourceAudio, []byte("\x89PNG\r\n\x1a\n")},
+		{"video MP4 returned as audio", "audio/mp4", ResourceAudio, []byte("xxxxftypmp42")},
 		{"audio MIME with plain text", "audio/mpeg", ResourceAudio, []byte("this is not audio")},
 		{"image MIME with audio body", "image/jpeg", ResourceImage, []byte("ID3\x04\x00\x00")},
 		{"empty image", "image/png", ResourceImage, nil},
@@ -351,6 +352,9 @@ func TestDetectMediaMetadataRecognizesSupportedFormats(t *testing.T) {
 		{"Ogg", "audio/ogg", "ogg", ".ogg", []byte("OggSxxxx")},
 		{"FLAC", "audio/flac", "flac", ".flac", []byte("fLaCxxxx")},
 		{"M4A", "audio/mp4", "m4a", ".m4a", []byte("xxxxftypM4A ")},
+		{"M4B audiobook", "audio/mp4", "m4a", ".m4a", []byte("xxxxftypM4B ")},
+		{"Generic MP4", "video/mp4", "mp4", ".mp4", []byte("xxxxftypmp42")},
+		{"M4V video", "video/mp4", "mp4", ".mp4", []byte("xxxxftypM4V ")},
 		{"AAC", "audio/aac", "aac", ".aac", []byte{0xff, 0xf1, 0x50, 0x80}},
 	}
 	for _, test := range tests {
