@@ -188,7 +188,7 @@ var genericAudioResourceAttributes = []string{
 	"data-src", "data-original", "data-lazy-src", "data-url",
 }
 
-var audioURLPattern = regexp.MustCompile(`(?i)(?:https?:)?//[^"'\s<>]*?\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)(?:\?[^"'\s<>]*)?|(?:\.\.?/|/)?[^"'\s<>]*?\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)(?:\?[^"'\s<>]*)?`)
+var audioURLPattern = regexp.MustCompile(`(?i)(?:https?:)?//[^"'\s<>,]*?\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)(?:\?[^"'\s<>,]*)?|(?:\.\.?/|/)?[^"'\s<>,]*?\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)(?:\?[^"'\s<>,]*)?`)
 var audioConfigURLPattern = regexp.MustCompile(`(?i)["']?(?:audio(?:url|src|file|source)?|mp3|sound(?:url|src)?|track(?:url|src)?|stream(?:url|src)?|player(?:url|src))["']?\s*[:=]\s*["']([^"'<>\s]+)["']`)
 
 func addEmbeddedAudioURLs(items *[]string, baseURL, source string) {
@@ -204,9 +204,20 @@ func addEmbeddedAudioURLs(items *[]string, baseURL, source string) {
 	// Explicit audio player configuration keys may point to extensionless endpoints.
 	for _, match := range audioConfigURLPattern.FindAllStringSubmatch(source, -1) {
 		if len(match) > 1 {
-			candidate := strings.TrimSpace(strings.TrimRight(match[1], ".,;:)]}"))
-			addResourceURLs(items, baseURL, candidate)
+			addAudioURLList(items, baseURL, match[1])
 		}
+	}
+}
+
+func addAudioURLList(items *[]string, baseURL, value string) {
+	// Some players store multiple tracks as a comma-separated attribute/config value.
+	// Split before URL resolution so the list is never mistaken for one malformed URL.
+	for _, candidate := range strings.Split(value, ",") {
+		candidate = strings.TrimSpace(strings.TrimRight(candidate, ".,;:)]}"))
+		if candidate == "" {
+			continue
+		}
+		addResourceURLs(items, baseURL, candidate)
 	}
 }
 
@@ -219,12 +230,8 @@ func addAudioAttributeURLs(items *[]string, baseURL, value string) {
 		addEmbeddedAudioURLs(items, baseURL, value)
 		return
 	}
-	// Audio-specific attributes may point to extensionless endpoints.
-	if strings.HasPrefix(value, "/") || strings.HasPrefix(value, "./") ||
-		strings.HasPrefix(value, "../") || strings.HasPrefix(value, "http://") ||
-		strings.HasPrefix(value, "https://") || strings.HasPrefix(value, "//") {
-		addResourceURLs(items, baseURL, value)
-	}
+	// Audio-specific attributes may point to extensionless endpoints, including lists.
+	addAudioURLList(items, baseURL, value)
 }
 
 var mainContentSelectors = []string{
