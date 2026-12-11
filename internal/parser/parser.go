@@ -189,6 +189,7 @@ var genericAudioResourceAttributes = []string{
 }
 
 var audioURLPattern = regexp.MustCompile(`(?i)(?:https?:)?//[^"'\s<>]*?\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)(?:\?[^"'\s<>]*)?|(?:\.\.?/|/)?[^"'\s<>]*?\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)(?:\?[^"'\s<>]*)?`)
+var audioConfigURLPattern = regexp.MustCompile(`(?i)["'](?:audio(?:url|src|file|source)?|mp3|sound(?:url|src)?|track(?:url|src)?|stream(?:url|src)?|player(?:url|src))["']\\s*[:=]\\s*["']([^"'<>\\s]+)["']`)
 
 func addEmbeddedAudioURLs(items *[]string, baseURL, source string) {
 	source = strings.NewReplacer(
@@ -199,6 +200,13 @@ func addEmbeddedAudioURLs(items *[]string, baseURL, source string) {
 		candidate = strings.TrimRight(candidate, ".,;:)]}")
 		candidate = strings.Trim(candidate, "`")
 		addResourceURLs(items, baseURL, candidate)
+	}
+	// Explicit audio player configuration keys may point to extensionless endpoints.
+	for _, match := range audioConfigURLPattern.FindAllStringSubmatch(source, -1) {
+		if len(match) > 1 {
+			candidate := strings.TrimSpace(strings.TrimRight(match[1], ".,;:)]}"))
+			addResourceURLs(items, baseURL, candidate)
+		}
 	}
 }
 
