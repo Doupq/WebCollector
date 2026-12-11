@@ -345,7 +345,7 @@ func positiveHTMLDimension(s *goquery.Selection, attr string) (int, bool) {
 	return dimension, true
 }
 
-var trackingImagePattern = regexp.MustCompile(`(?i)(^|[/_.-])(pixel|tracking|tracker|beacon|spacer|blank|1x1|clear)([/_.?-]|$)`)
+var trackingImagePattern = regexp.MustCompile(`(?i)(?:^|/)(?:pixel|tracking|tracker|beacon|spacer|blank|1x1)(?:[-_.](?:tracking|tracker|beacon|pixel|[0-9]+x[0-9]+))*\.(?:gif|png|jpe?g|webp)(?:$|\?)`)
 
 func isLikelyTrackingImageURL(rawURL string) bool {
 	rawURL = strings.TrimSpace(rawURL)
