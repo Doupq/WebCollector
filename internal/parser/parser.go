@@ -69,7 +69,7 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 		if isLikelyNonContentImage(s) {
 			return
 		}
-		for _, attr := range resourceAttributes {
+		for _, attr := range imageResourceAttributes {
 			if value, exists := s.Attr(attr); exists {
 				addImageResourceURLs(&result.Images, pageURL, value)
 			}
@@ -152,6 +152,10 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 }
 
 var resourceAttributes = []string{
+	"src", "data-src", "data-original", "data-lazy-src", "data-url", "data-original-src",
+}
+
+var imageResourceAttributes = []string{
 	"src", "data-src", "data-original", "data-lazy-src", "data-url", "data-original-src",
 	"data-lazy", "data-lazyload", "data-img", "data-image", "data-fallback-src",
 	"data-echo", "data-2x", "data-hi-res-src", "data-actualsrc", "data-defer-src",
@@ -325,7 +329,7 @@ func isLikelyNonContentImage(s *goquery.Selection) bool {
 	if widthOK && heightOK && width <= 1 && height <= 1 {
 		return true
 	}
-	for _, attr := range resourceAttributes {
+	for _, attr := range imageResourceAttributes {
 		if value, exists := s.Attr(attr); exists && isLikelyTrackingImageURL(value) {
 			return true
 		}
