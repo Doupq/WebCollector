@@ -199,6 +199,9 @@ func addEmbeddedAudioURLs(items *[]string, baseURL, source string) {
 	for _, candidate := range audioURLPattern.FindAllString(source, -1) {
 		candidate = strings.TrimRight(candidate, ".,;:)]}")
 		candidate = strings.Trim(candidate, "`")
+		if isBareAudioExtensionHost(candidate) {
+			continue
+		}
 		addResourceURLs(items, baseURL, candidate)
 	}
 	// Explicit audio player configuration keys may point to extensionless endpoints.
