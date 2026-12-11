@@ -546,3 +546,40 @@ func TestParseHTMLFiltersPlaceholderImagesButKeepsRealLazyImage(t *testing.T) {
 		t.Fatalf("placeholder filtering mismatch:\\n got: %#v\\nwant: %#v", result.Images, want)
 	}
 }
+
+func TestParseHTMLExpandedAudioAttributesAndPlayerConfig(t *testing.T) {
+	html := `
+	<html><head>
+		<script>
+			window.player = {
+				"audioUrl": "/stream/lesson/123",
+				playerSrc: "https://cdn.example.com/player/stream?id=abc"
+			};
+		</script>
+	</head><body>
+		<div data-src="/media/lazy-track.mp3"></div>
+		<div data-lazy-src="../audio/lazy-voice.ogg"></div>
+		<div data-audio-file="/api/audio/episode/456"></div>
+		<div data-voice-src="https://cdn.example.com/voice/789"></div>
+		<div data-src="/images/cover.jpg"></div>
+		<audio><source type="audio/mpeg" src="/api/audio/main-track"></audio>
+	</body></html>`
+
+	result, err := ParseHTML(html, "https://example.com/course/index.html")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+
+	want := []string{
+		"https://example.com/stream/lesson/123",
+		"https://cdn.example.com/player/stream?id=abc",
+		"https://example.com/media/lazy-track.mp3",
+		"https://example.com/audio/lazy-voice.ogg",
+		"https://example.com/api/audio/episode/456",
+		"https://cdn.example.com/voice/789",
+		"https://example.com/api/audio/main-track",
+	}
+	if !reflect.DeepEqual(result.Audios, want) {
+		t.Fatalf("expanded audio extraction mismatch:\\n got: %#v\\nwant: %#v", result.Audios, want)
+	}
+}
