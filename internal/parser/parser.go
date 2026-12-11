@@ -135,8 +135,13 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 		addCSSURLs(&result.Images, pageURL, css)
 	}
 
-	// 正文提取前移除脚本、导航、页脚、侧栏及常见弹窗。
-	doc.Find("script, style, noscript, template, nav, footer, header, aside, [role='navigation'], [role='contentinfo'], [aria-hidden='true'], .navbar, .navigation, .menu, .sidebar, .footer, .header, .cookie-banner, .modal, .popup").Remove()
+	// 正文提取前移除脚本、导航、页脚、侧栏及常见非正文区域。
+	doc.Find("script, style, noscript, template, nav, footer, header, aside, [role='navigation'], [role='contentinfo'], [aria-hidden='true'], [hidden], .navbar, .navigation, .menu, .sidebar, .footer, .header, .cookie-banner, .modal, .popup").Remove()
+	doc.Find("body *").Each(func(_ int, s *goquery.Selection) {
+		if isBoilerplateElement(s) {
+			s.Remove()
+		}
+	})
 	result.Text = extractMainText(doc)
 
 	return result, nil
@@ -176,26 +181,88 @@ func addAudioAttributeURLs(items *[]string, baseURL, value string) {
 	}
 }
 
+var mainContentSelectors = []string{
+	"article", "main", "[role='main']", "#main-content", "#content", "#article",
+	".main-content", ".article-content", ".post-content", ".entry-content", ".markdown-body",
+}
+
+var boilerplatePattern = regexp.MustCompile(`(?i)(^|[-_\\s])(nav|navbar|navigation|menu|sidebar|side-bar|footer|header|breadcrumb|breadcrumbs|cookie|consent|popup|modal|advert|advertisement|ads|social-share|share-buttons|related-posts|recommendations|comments?)([-_\\s]|$)`)
+
+func isBoilerplateElement(s *goquery.Selection) bool {
+	if _, hidden := s.Attr("hidden"); hidden {
+		return true
+	}
+	for _, attr := range []string{"id", "class"} {
+		if value, exists := s.Attr(attr); exists && boilerplatePattern.MatchString(value) {
+			return true
+		}
+	}
+	return false
+}
+
+func selectMainContent(doc *goquery.Document) *goquery.Selection {
+	var best *goquery.Selection
+	bestScore := -1
+	for _, selector := range mainContentSelectors {
+		doc.Find(selector).Each(func(_ int, candidate *goquery.Selection) {
+			score := scoreContentCandidate(candidate)
+			if score > bestScore {
+					bestScore = score
+					best = candidate
+				}
+		})
+	}
+	if best != nil && bestScore > 0 {
+		return best
+	}
+	return doc.Find("body").First()
+}
+
+func scoreContentCandidate(candidate *goquery.Selection) int {
+	text := normalizeText(candidate.Text())
+	if text == "" {
+		return -1
+	}
+	score := len([]rune(text))
+	score += candidate.Find("p").Length() * 80
+	score += candidate.Find("h1, h2, h3, h4, h5, h6").Length() * 100
+	score += candidate.Find("li").Length() * 20
+	linkText := normalizeText(candidate.Find("a").Text())
+	if len(text) > 0 && len(linkText) > len(text)/2 {
+		score -= len([]rune(text)) / 2
+	}
+	tag := goquery.NodeName(candidate)
+	switch tag {
+	case "article":
+		score += 500
+	case "main":
+		score += 450
+	}
+	if role, _ := candidate.Attr("role"); strings.EqualFold(role, "main") {
+		score += 400
+	}
+	if id, _ := candidate.Attr("id"); id != "" {
+		if strings.Contains(strings.ToLower(id), "content") || strings.Contains(strings.ToLower(id), "article") {
+			score += 250
+		}
+	}
+	return score
+}
+
 func extractMainText(doc *goquery.Document) string {
-	root := doc.Find("article").First()
-	if root.Length() == 0 {
-		root = doc.Find("main").First()
-	}
-	if root.Length() == 0 {
-		root = doc.Find("[role='main']").First()
-	}
-	if root.Length() == 0 {
-		root = doc.Find("body").First()
-	}
+	root := selectMainContent(doc)
 	if root.Length() == 0 {
 		return ""
 	}
 
 	var lines []string
 	root.Find("h1, h2, h3, h4, h5, h6, p, li, blockquote, pre").Each(func(_ int, s *goquery.Selection) {
-		// 忽略被更深层语义块包含的块，避免重复输出嵌套文本。
+		// 忽略嵌套列表项及列表项内部段落，避免同一段内容重复输出。
 		tag := goquery.NodeName(s)
 		if tag == "li" && s.Parents().Filter("li").Length() > 0 {
+			return
+		}
+		if tag == "p" && s.Parents().Filter("li").Length() > 0 {
 			return
 		}
 		text := normalizeText(s.Text())
