@@ -91,7 +91,7 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 		switch key {
 		case "og:image", "og:image:url", "twitter:image":
 			if value, exists := s.Attr("content"); exists {
-				addResourceURLs(&result.Images, pageURL, value)
+				addImageResourceURLs(&result.Images, pageURL, value)
 			}
 		case "og:audio", "og:audio:secure_url", "twitter:player:stream":
 			if value, exists := s.Attr("content"); exists {
@@ -110,7 +110,7 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 		}
 		switch strings.ToLower(strings.TrimSpace(as)) {
 		case "image":
-			addResourceURLs(&result.Images, pageURL, href)
+			addImageResourceURLs(&result.Images, pageURL, href)
 			if value, exists := s.Attr("imagesrcset"); exists {
 				addSrcsetURLs(&result.Images, pageURL, value)
 			}
@@ -370,7 +370,7 @@ func addCSSURLs(items *[]string, baseURL, css string) {
 				break
 			}
 		}
-		addResourceURLs(items, baseURL, strings.TrimSpace(value))
+		addImageResourceURLs(items, baseURL, strings.TrimSpace(value))
 	}
 }
 
@@ -378,7 +378,7 @@ func addSrcsetURLs(items *[]string, baseURL, srcset string) {
 	for _, candidate := range strings.Split(srcset, ",") {
 		fields := strings.Fields(strings.TrimSpace(candidate))
 		if len(fields) > 0 {
-			addResourceURLs(items, baseURL, fields[0])
+			addImageResourceURLs(items, baseURL, fields[0])
 		}
 	}
 }
