@@ -751,3 +751,30 @@ func TestParseHTMLSrcsetWithDataURLDoesNotCreateSpuriousCandidates(t *testing.T)
 		}
 	}
 }
+
+
+func TestParseHTMLSrcsetWithCommaContainingSVGDataURL(t *testing.T) {
+	html := `<html><body>
+		<img srcset="data:image/svg+xml,<svg viewBox='0,0,1,1'></svg> 1x, /images/real-photo.jpg 2x">
+		<img srcset="/images/first.jpg 400w, /images/second.jpg 800w">
+	</body></html>`
+
+	result, err := ParseHTML(html, "https://example.com/gallery/index.html")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+
+	want := []string{
+		"https://example.com/images/real-photo.jpg",
+		"https://example.com/images/first.jpg",
+		"https://example.com/images/second.jpg",
+	}
+	if !reflect.DeepEqual(result.Images, want) {
+		t.Fatalf("comma-containing SVG data URL srcset parsing mismatch:\\n got: %#v\\nwant: %#v", result.Images, want)
+	}
+	for _, imageURL := range result.Images {
+		if strings.Contains(imageURL, "data:") || strings.Contains(imageURL, "viewBox") {
+			t.Errorf("SVG data URL payload was incorrectly treated as a remote image: %q", imageURL)
+		}
+	}
+}
