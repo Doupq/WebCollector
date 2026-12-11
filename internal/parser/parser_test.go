@@ -508,3 +508,41 @@ func TestParseHTMLExpandedLazyImagesAndFiltersTrackingPixels(t *testing.T) {
 		t.Fatalf("expanded lazy image extraction mismatch:\n got: %#v\nwant: %#v", result.Images, want)
 	}
 }
+
+
+func TestParseHTMLExtractsLinkedOriginalImages(t *testing.T) {
+	html := `<html><body>
+		<a href="img/001.jpg"><img src="thumb/001.jpg" alt="Photo 1"></a>
+		<a href="/gallery/002.webp?size=large"><img data-src="/thumb/002.webp" alt="Photo 2"></a>
+		<a href="/about">About</a>
+	</body></html>`
+	result, err := ParseHTML(html, "https://example.com/gallery/index.html")
+	if err != nil { t.Fatalf("ParseHTML() error = %v", err) }
+	want := []string{
+		"https://example.com/gallery/thumb/001.jpg",
+		"https://example.com/gallery/img/001.jpg",
+		"https://example.com/thumb/002.webp",
+		"https://example.com/gallery/002.webp?size=large",
+	}
+	if !reflect.DeepEqual(result.Images, want) {
+		t.Fatalf("linked original image extraction mismatch:\\n got: %#v\\nwant: %#v", result.Images, want)
+	}
+}
+
+func TestParseHTMLFiltersPlaceholderImagesButKeepsRealLazyImage(t *testing.T) {
+	html := `<html><body>
+		<img src="/placeholder.jpg" data-src="/photos/real-photo.jpg">
+		<img src="/images/placeholder-small.png">
+		<img src="/images/content.jpg">
+		<a href="/placeholder.jpg">Placeholder link</a>
+	</body></html>`
+	result, err := ParseHTML(html, "https://example.com/gallery/index.html")
+	if err != nil { t.Fatalf("ParseHTML() error = %v", err) }
+	want := []string{
+		"https://example.com/photos/real-photo.jpg",
+		"https://example.com/images/content.jpg",
+	}
+	if !reflect.DeepEqual(result.Images, want) {
+		t.Fatalf("placeholder filtering mismatch:\\n got: %#v\\nwant: %#v", result.Images, want)
+	}
+}
