@@ -175,7 +175,7 @@ func TestJSONProducesValidCollectionDocument(t *testing.T) {
 	manifestImage, ok := manifestItems[0].(map[string]any)
 	if !ok || manifestImage["type"] != "image" || manifestImage["status"] != "success" ||
 		manifestImage["localPath"] != "images/cover image.jpg" || manifestImage["size"] != float64(5) ||
-		manifestImage["sha256"] != "abc123cover" || manifestImage["contentType"] != "image/jpeg" || manifestImage["detectedContentType"] != "image/jpeg" || manifestImage["format"] != "jpeg" {
+		manifestImage["sha256"] != "abc123cover" || manifestImage["contentType"] != "image/jpeg" || manifestImage["detectedContentType"] != "image/jpeg" || manifestImage["format"] != "jpeg" || manifestImage["extensionCorrected"] != false {
 		t.Errorf("successful resource manifest entry is incorrect: %#v", manifestItems[0])
 	}
 	manifestSkipped, ok := manifestItems[3].(map[string]any)
