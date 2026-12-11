@@ -465,30 +465,45 @@ func addSrcsetURLs(items *[]string, baseURL, srcset string) {
 	}
 }
 
-// splitSrcsetCandidates separates responsive image candidates without treating
-// the metadata/payload comma in a data URL as a candidate separator.
+// splitSrcsetCandidates follows the srcset token boundaries: a URL token ends
+// at whitespace, while a comma after its optional descriptor ends the candidate.
+// This is important for data URLs, whose payload may itself contain commas.
 func splitSrcsetCandidates(srcset string) []string {
 	var candidates []string
-	start := 0
-	for i := 0; i < len(srcset); i++ {
-		if srcset[i] != ',' {
+	for i := 0; i < len(srcset); {
+		// Skip separators and whitespace between candidates.
+		for i < len(srcset) && (srcset[i] == ',' || srcset[i] == ' ' || srcset[i] == '\t' || srcset[i] == '\n' || srcset[i] == '\r' || srcset[i] == '\f') {
+			i++
+		}
+		if i >= len(srcset) {
+			break
+		}
+
+		urlStart := i
+		for i < len(srcset) && srcset[i] != ' ' && srcset[i] != '\t' && srcset[i] != '\n' && srcset[i] != '\r' && srcset[i] != '\f' {
+			i++
+		}
+		urlToken := srcset[urlStart:i]
+		if urlToken == "" {
 			continue
 		}
 
-		current := strings.TrimSpace(srcset[start:i])
-		// A data URL contains one mandatory comma between its metadata and data.
-		// Preserve that comma; subsequent commas delimit srcset candidates.
-		if strings.HasPrefix(strings.ToLower(current), "data:") && !strings.Contains(current, ",") {
-			continue
+		// Read the descriptor (for example, 1x or 800w) through the next
+		// candidate separator. Commas inside the URL token remain untouched.
+		descriptorStart := i
+		for i < len(srcset) && srcset[i] != ',' {
+			i++
 		}
+		descriptor := strings.TrimSpace(srcset[descriptorStart:i])
+		candidate := urlToken
+		if descriptor != "" {
+			candidate += " " + descriptor
+		}
+		candidates = append(candidates, candidate)
 
-		if current != "" {
-			candidates = append(candidates, current)
+		if i < len(srcset) && srcset[i] == ',' {
+			i++
 		}
-		start = i + 1
-	}
-	if tail := strings.TrimSpace(srcset[start:]); tail != "" {
-		candidates = append(candidates, tail)
 	}
 	return candidates
 }
