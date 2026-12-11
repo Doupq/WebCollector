@@ -675,3 +675,53 @@ func TestParseHTMLDeduplicatesResourceURLsWithDifferentFragments(t *testing.T) {
 		t.Fatalf("fragment audio deduplication mismatch:\n got: %#v\nwant: %#v", result.Audios, wantAudios)
 	}
 }
+
+func TestParseHTMLRespectsBaseHrefForLinksAndMedia(t *testing.T) {
+	html := `<html><head>
+		<base href="https://cdn.example.com/course/assets/">
+		<title>Base URL test</title>
+	</head><body>
+		<a href="../lesson/1">Lesson</a>
+		<img src="images/cover.jpg">
+		<img data-src="/shared/logo.png">
+		<audio src="audio/lesson.mp3"></audio>
+	</body></html>`
+
+	result, err := ParseHTML(html, "https://www.example.com/pages/index.html")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+
+	if result.URL != "https://www.example.com/pages/index.html" {
+		t.Fatalf("original page URL changed: %q", result.URL)
+	}
+	wantLinks := []string{"https://cdn.example.com/course/lesson/1"}
+	if !reflect.DeepEqual(result.Links, wantLinks) {
+		t.Fatalf("base href link resolution mismatch:\n got: %#v\nwant: %#v", result.Links, wantLinks)
+	}
+	wantImages := []string{
+		"https://cdn.example.com/course/assets/images/cover.jpg",
+		"https://cdn.example.com/shared/logo.png",
+	}
+	if !reflect.DeepEqual(result.Images, wantImages) {
+		t.Fatalf("base href image resolution mismatch:\n got: %#v\nwant: %#v", result.Images, wantImages)
+	}
+	wantAudios := []string{"https://cdn.example.com/course/assets/audio/lesson.mp3"}
+	if !reflect.DeepEqual(result.Audios, wantAudios) {
+		t.Fatalf("base href audio resolution mismatch:\n got: %#v\nwant: %#v", result.Audios, wantAudios)
+	}
+}
+
+func TestParseHTMLIgnoresUnsupportedBaseHref(t *testing.T) {
+	html := `<html><head><base href="javascript:void(0)"></head><body>
+		<img src="/images/cover.jpg">
+	</body></html>`
+	result, err := ParseHTML(html, "https://example.com/page/index.html")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	want := []string{"https://example.com/images/cover.jpg"}
+	if !reflect.DeepEqual(result.Images, want) {
+		t.Fatalf("unsupported base href should fall back to page URL:\n got: %#v\nwant: %#v", result.Images, want)
+	}
+}
