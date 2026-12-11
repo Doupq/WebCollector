@@ -457,12 +457,40 @@ func addCSSURLs(items *[]string, baseURL, css string) {
 }
 
 func addSrcsetURLs(items *[]string, baseURL, srcset string) {
-	for _, candidate := range strings.Split(srcset, ",") {
+	for _, candidate := range splitSrcsetCandidates(srcset) {
 		fields := strings.Fields(strings.TrimSpace(candidate))
 		if len(fields) > 0 {
 			addImageResourceURLs(items, baseURL, fields[0])
 		}
 	}
+}
+
+// splitSrcsetCandidates separates responsive image candidates without treating
+// the metadata/payload comma in a data URL as a candidate separator.
+func splitSrcsetCandidates(srcset string) []string {
+	var candidates []string
+	start := 0
+	for i := 0; i < len(srcset); i++ {
+		if srcset[i] != ',' {
+			continue
+		}
+
+		current := strings.TrimSpace(srcset[start:i])
+		// A data URL contains one mandatory comma between its metadata and data.
+		// Preserve that comma; subsequent commas delimit srcset candidates.
+		if strings.HasPrefix(strings.ToLower(current), "data:") && !strings.Contains(current, ",") {
+			continue
+		}
+
+		if current != "" {
+			candidates = append(candidates, current)
+		}
+		start = i + 1
+	}
+	if tail := strings.TrimSpace(srcset[start:]); tail != "" {
+		candidates = append(candidates, tail)
+	}
+	return candidates
 }
 
 func containsString(items []string, target string) bool {
