@@ -260,7 +260,7 @@ func TestDownloadResourceDetectsFormatAndCorrectsExtension(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		// The URL and HTTP header claim JPEG, but the downloaded bytes are PNG.
 		w.Header().Set("Content-Type", "image/jpeg; charset=binary")
-		_, _ = w.Write([]byte("\\x89PNG\\r\\n\\x1a\\nvalid-png"))
+		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nvalid-png"))
 	}))
 	defer server.Close()
 
@@ -294,13 +294,13 @@ func TestDetectMediaMetadataRecognizesSupportedFormats(t *testing.T) {
 		name, contentType, format, extension string
 		data                                []byte
 	}{
-		{"PNG", "image/png", "png", ".png", []byte("\\x89PNG\\r\\n\\x1a\\n")},
+		{"PNG", "image/png", "png", ".png", []byte("\x89PNG\r\n\x1a\n")},
 		{"JPEG", "image/jpeg", "jpeg", ".jpg", []byte{0xff, 0xd8, 0xff, 0xe0}},
 		{"GIF", "image/gif", "gif", ".gif", []byte("GIF89a")},
 		{"WebP", "image/webp", "webp", ".webp", []byte("RIFFxxxxWEBP")},
 		{"BMP", "image/bmp", "bmp", ".bmp", []byte("BMxxxx")},
 		{"SVG", "image/svg+xml", "svg", ".svg", []byte("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>")},
-		{"MP3", "audio/mpeg", "mp3", ".mp3", []byte("ID3\\x04\\x00\\x00")},
+		{"MP3", "audio/mpeg", "mp3", ".mp3", []byte("ID3\x04\x00\x00")},
 		{"WAV", "audio/wav", "wav", ".wav", []byte("RIFFxxxxWAVE")},
 		{"Ogg", "audio/ogg", "ogg", ".ogg", []byte("OggSxxxx")},
 		{"FLAC", "audio/flac", "flac", ".flac", []byte("fLaCxxxx")},
