@@ -645,3 +645,33 @@ func TestParseHTMLFiltersBareAudioExtensionHost(t *testing.T) {
 		t.Fatalf("bare audio-extension host filtering mismatch:\\n got: %#v\\nwant: %#v", result.Audios, want)
 	}
 }
+
+func TestParseHTMLDeduplicatesResourceURLsWithDifferentFragments(t *testing.T) {
+	html := `<html><body>
+		<img src="/images/photo.jpg#preview">
+		<img src="/images/photo.jpg#full">
+		<img src="/images/photo.jpg?size=large#preview">
+		<audio src="/audio/lesson.mp3#t=10"></audio>
+		<audio><source src="/audio/lesson.mp3#t=30"></audio>
+	</body></html>`
+
+	result, err := ParseHTML(html, "https://example.com/course/index.html")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+
+	wantImages := []string{
+		"https://example.com/images/photo.jpg",
+		"https://example.com/images/photo.jpg?size=large",
+	}
+	if !reflect.DeepEqual(result.Images, wantImages) {
+		t.Fatalf("fragment image deduplication mismatch:\n got: %#v\nwant: %#v", result.Images, wantImages)
+	}
+
+	wantAudios := []string{
+		"https://example.com/audio/lesson.mp3",
+	}
+	if !reflect.DeepEqual(result.Audios, wantAudios) {
+		t.Fatalf("fragment audio deduplication mismatch:\n got: %#v\nwant: %#v", result.Audios, wantAudios)
+	}
+}
