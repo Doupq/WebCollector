@@ -75,7 +75,7 @@ type DownloadResult struct {
 	ContentType         string `json:"contentType"`
 	DetectedContentType string `json:"detectedContentType,omitempty"`
 	Format              string `json:"format,omitempty"`
-	ExtensionCorrected  bool   `json:"extensionCorrected,omitempty"`
+	ExtensionCorrected  bool   `json:"extensionCorrected"`
 	Size           int64  `json:"size"`
 	SHA256         string `json:"sha256"`
 	HTTPStatusCode int    `json:"httpStatusCode"`
