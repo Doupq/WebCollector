@@ -367,6 +367,7 @@ func writeResources(output *bytes.Buffer, result *collector.CollectResult, resou
 		case fetcher.BatchSucceeded:
 			if item.Download == nil {
 				fmt.Fprintf(output, "- %s（下载成功，但缺少文件信息）\n", resourceURL)
+				writeResourceContext(output, context)
 				continue
 			}
 			relativePath := relativeResourcePath(result.OutputDir, item.Download.Path)
@@ -442,8 +443,8 @@ func writeResourceContext(output *bytes.Buffer, detail parser.ResourceContext) {
 }
 
 func escapeMarkdownCell(value string) string {
-	value = strings.ReplaceAll(value, "\\r", " ")
-	value = strings.ReplaceAll(value, "\\n", " ")
+	value = strings.ReplaceAll(value, "\r", " ")
+	value = strings.ReplaceAll(value, "\n", " ")
 	return escapeMarkdown(strings.ReplaceAll(value, "|", "\\|"))
 }
 
