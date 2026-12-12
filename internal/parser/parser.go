@@ -674,11 +674,44 @@ func extractResourceContexts(doc *goquery.Document, baseURL string, images, audi
 		audioByURL[resourceURL] = &copy
 	}
 
+	var metaTitle, metaDescription, metaImageAlt string
+	doc.Find("meta").Each(func(_ int, meta *goquery.Selection) {
+		property, _ := meta.Attr("property")
+		name, _ := meta.Attr("name")
+		itemProp, _ := meta.Attr("itemprop")
+		key := strings.ToLower(strings.TrimSpace(property))
+		if key == "" { key = strings.ToLower(strings.TrimSpace(name)) }
+		if key == "" { key = strings.ToLower(strings.TrimSpace(itemProp)) }
+		value, _ := meta.Attr("content")
+		value = strings.TrimSpace(value)
+		switch key {
+		case "og:title", "twitter:title":
+			if metaTitle == "" { metaTitle = value }
+		case "og:description", "twitter:description", "description":
+			if metaDescription == "" { metaDescription = value }
+		case "og:image:alt", "twitter:image:alt":
+			if metaImageAlt == "" { metaImageAlt = value }
+		case "og:image", "og:image:url", "og:image:secure_url", "twitter:image", "twitter:image:src", "image", "thumbnail":
+			if target := imageByURL[normalizeResolvedURL(baseURL, value)]; target != nil {
+				if target.Name == "" { target.Name = metaTitle }
+				if target.Description == "" { target.Description = metaDescription }
+				if target.Alt == "" { target.Alt = metaImageAlt }
+				if target.Area == "" { target.Area = "meta" }
+				if target.Element == "" { target.Element = "meta" }
+			}
+		}
+	})
+
 	doc.Find("img, picture source").Each(func(_ int, node *goquery.Selection) {
 		if isLikelyNonContentImage(node) {
 			return
 		}
 		detail := resourceContextFromNode(node, "image")
+		if goquery.NodeName(node) == "source" {
+			if image := node.Parent().Find("img").First(); image.Length() > 0 {
+				mergeResourceContext(&detail, resourceContextFromNode(image, "image"))
+			}
+		}
 		for _, resourceURL := range imageURLsFromNode(node, baseURL) {
 			if target := imageByURL[resourceURL]; target != nil {
 				mergeResourceContext(target, detail)
@@ -698,6 +731,23 @@ func extractResourceContexts(doc *goquery.Document, baseURL string, images, audi
 				mergeResourceContext(&detail, resourceContextFromNode(image, "image"))
 			}
 			mergeResourceContext(target, detail)
+		}
+	})
+
+	doc.Find("video[poster]").Each(func(_ int, node *goquery.Selection) {
+		poster, _ := node.Attr("poster")
+		if target := imageByURL[normalizeResolvedURL(baseURL, poster)]; target != nil {
+			mergeResourceContext(target, resourceContextFromNode(node, "image"))
+		}
+	})
+
+	doc.Find("[style]").Each(func(_ int, node *goquery.Selection) {
+		style, _ := node.Attr("style")
+		detail := resourceContextFromNode(node, "image")
+		for _, resourceURL := range imageURLsFromCSS(style, baseURL) {
+			if target := imageByURL[resourceURL]; target != nil {
+				mergeResourceContext(target, detail)
+			}
 		}
 	})
 
@@ -811,7 +861,7 @@ func resourceContextFromNode(node *goquery.Selection, kind string) ResourceConte
 		}
 		detail.Context = truncateResourceText(normalizeText(parent.Text()), 320)
 		detail.Area = resourceArea(parent)
-		detail.Section = resourceSection(parent)
+		detail.Section = resourceSection(node, parent)
 	}
 	return detail
 }
@@ -837,12 +887,10 @@ func resourceContextParent(node *goquery.Selection, kind string) *goquery.Select
 		id, _ := parent.Attr("id")
 		className, _ := parent.Attr("class")
 		identity := strings.ToLower(id + " " + className)
-		if tag == "figure" || resourceContextLabelPattern.MatchString(identity) {
+		if tag == "figure" || resourceContextLabelPattern.MatchString(identity) ||
+			tag == "section" || tag == "article" || tag == "main" {
 			fallback = parent
 			return false
-		}
-		if tag == "section" || tag == "article" || tag == "main" {
-			fallback = parent
 		}
 		return true
 	})
@@ -879,7 +927,7 @@ func resourceArea(parent *goquery.Selection) string {
 	}
 }
 
-func resourceSection(parent *goquery.Selection) string {
+func resourceSection(node, parent *goquery.Selection) string {
 	if parent.Length() == 0 {
 		return ""
 	}
@@ -887,7 +935,24 @@ func resourceSection(parent *goquery.Selection) string {
 	if section.Length() == 0 {
 		return ""
 	}
-	return truncateResourceText(normalizeText(section.Find("h1, h2, h3, h4, h5, h6").First().Text()), 120)
+	target := node.Get(0)
+	heading := ""
+	section.Find("*").EachWithBreak(func(_ int, candidate *goquery.Selection) bool {
+		if candidate.Get(0) == target {
+			return false
+		}
+		switch goquery.NodeName(candidate) {
+		case "h1", "h2", "h3", "h4", "h5", "h6":
+			if text := normalizeText(candidate.Text()); text != "" {
+				heading = text
+			}
+		}
+		return true
+	})
+	if heading == "" {
+		heading = normalizeText(section.Find("h1, h2, h3, h4, h5, h6").First().Text())
+	}
+	return truncateResourceText(heading, 120)
 }
 
 func truncateResourceText(value string, limit int) string {
@@ -1019,4 +1084,25 @@ func addStructuredAudioValue(audios *[]string, baseURL string, value any) {
 	case map[string]any:
 		walkStructuredMedia(item, "audio", nil, audios, baseURL)
 	}
+}
+
+
+func imageURLsFromCSS(css, baseURL string) []string {
+	var urls []string
+	for _, match := range cssURLPattern.FindAllStringSubmatch(css, -1) {
+		value := ""
+		for _, group := range match[1:] {
+			if group != "" {
+				value = group
+				break
+			}
+		}
+		if isLikelyTrackingImageURL(value) {
+			continue
+		}
+		if resolved := normalizeResolvedURL(baseURL, value); resolved != "" {
+			urls = appendUnique(urls, resolved)
+		}
+	}
+	return urls
 }
