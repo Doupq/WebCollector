@@ -1,11 +1,13 @@
 package parser
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -68,7 +70,9 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 
 	// 在移除脚本节点前扫描内嵌脚本，提取其中明确声明的音频 URL。
 	doc.Find("script").Each(func(_ int, s *goquery.Selection) {
-		addEmbeddedAudioURLs(&result.Audios, pageURL, s.Text())
+		source := s.Text()
+		addEmbeddedAudioURLs(&result.Audios, pageURL, source)
+		addStructuredMediaURLs(&result.Images, &result.Audios, pageURL, source)
 	})
 
 	// 收集内联 CSS，避免移除 style 节点后丢失背景图片。
@@ -118,8 +122,12 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 		if key == "" {
 			key = strings.ToLower(strings.TrimSpace(name))
 		}
+		itemProp, _ := s.Attr("itemprop")
+		if key == "" {
+			key = strings.ToLower(strings.TrimSpace(itemProp))
+		}
 		switch key {
-		case "og:image", "og:image:url", "twitter:image":
+		case "og:image", "og:image:url", "og:image:secure_url", "twitter:image", "twitter:image:src", "image", "thumbnail":
 			if value, exists := s.Attr("content"); exists {
 				addImageResourceURLs(&result.Images, pageURL, value)
 			}
@@ -135,6 +143,9 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 		as, _ := s.Attr("as")
 		href, _ := s.Attr("href")
 		tokens := strings.Fields(strings.ToLower(rel))
+		if containsString(tokens, "image_src") {
+			addImageResourceURLs(&result.Images, pageURL, href)
+		}
 		if !containsString(tokens, "preload") && !containsString(tokens, "prefetch") {
 			return
 		}
@@ -169,6 +180,20 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 			if value, exists := s.Attr(attr); exists {
 				addAudioURLList(&result.Audios, pageURL, value)
 			}
+		}
+	})
+	doc.Find("video[poster]").Each(func(_ int, s *goquery.Selection) {
+		if value, exists := s.Attr("poster"); exists {
+			addImageResourceURLs(&result.Images, pageURL, value)
+		}
+	})
+	doc.Find("embed[type^='audio/'][src], object[type^='audio/'][data]").Each(func(_ int, s *goquery.Selection) {
+		attr := "src"
+		if goquery.NodeName(s) == "object" {
+			attr = "data"
+		}
+		if value, exists := s.Attr(attr); exists {
+			addAudioURLList(&result.Audios, pageURL, value)
 		}
 	})
 
@@ -886,4 +911,94 @@ func mergeResourceContext(target *ResourceContext, incoming ResourceContext) {
 	if target.Area == "" { target.Area = incoming.Area }
 	if target.Section == "" { target.Section = incoming.Section }
 	if target.Element == "" { target.Element = incoming.Element }
+}
+
+
+// addStructuredMediaURLs reads JSON-LD and JSON player data using media-specific keys only.
+func addStructuredMediaURLs(images, audios *[]string, baseURL, source string) {
+	var payload any
+	if err := json.Unmarshal([]byte(strings.TrimSpace(source)), &payload); err != nil {
+		return
+	}
+	walkStructuredMedia(payload, "", images, audios, baseURL)
+}
+
+func walkStructuredMedia(value any, inheritedKind string, images, audios *[]string, baseURL string) {
+	switch item := value.(type) {
+	case []any:
+		for _, child := range item {
+			walkStructuredMedia(child, inheritedKind, images, audios, baseURL)
+		}
+	case map[string]any:
+		kind := inheritedKind
+		if typeValue, ok := item["@type"]; ok {
+			typeName := strings.ToLower(fmt.Sprint(typeValue))
+			switch {
+			case strings.Contains(typeName, "imageobject"):
+				kind = "image"
+			case strings.Contains(typeName, "audioobject"):
+				kind = "audio"
+			}
+		}
+		keys := make([]string, 0, len(item))
+		for key := range item {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			child := item[key]
+			switch strings.ToLower(key) {
+			case "image", "images", "thumbnail", "thumbnailurl", "thumbnail_url", "poster", "cover", "artwork":
+				walkStructuredMedia(child, "image", images, audios, baseURL)
+			case "audio", "audiourl", "audio_url", "audiofile", "audio_file", "streamurl", "stream_url":
+				walkStructuredMedia(child, "audio", images, audios, baseURL)
+			case "contenturl", "content_url", "url":
+				if kind == "image" {
+					addStructuredImageValue(images, baseURL, child)
+				} else if kind == "audio" {
+					addStructuredAudioValue(audios, baseURL, child)
+				} else {
+					walkStructuredMedia(child, kind, images, audios, baseURL)
+				}
+			default:
+				walkStructuredMedia(child, kind, images, audios, baseURL)
+			}
+		}
+	case string:
+		switch inheritedKind {
+		case "image":
+			addImageResourceURLs(images, baseURL, item)
+		case "audio":
+			addAudioURLList(audios, baseURL, item)
+		}
+	}
+}
+
+func addStructuredImageValue(images *[]string, baseURL string, value any) {
+	switch item := value.(type) {
+	case string:
+		addImageResourceURLs(images, baseURL, item)
+	case []any:
+		for _, child := range item {
+			addStructuredImageValue(images, baseURL, child)
+		}
+	case map[string]any:
+		walkStructuredMedia(item, "image", images, nil, baseURL)
+	}
+}
+
+func addStructuredAudioValue(audios *[]string, baseURL string, value any) {
+	if audios == nil {
+		return
+	}
+	switch item := value.(type) {
+	case string:
+		addAudioURLList(audios, baseURL, item)
+	case []any:
+		for _, child := range item {
+			addStructuredAudioValue(audios, baseURL, child)
+		}
+	case map[string]any:
+		walkStructuredMedia(item, "audio", nil, audios, baseURL)
+	}
 }
