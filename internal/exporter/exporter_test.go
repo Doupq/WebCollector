@@ -50,6 +50,15 @@ func testResult(t *testing.T) *collector.CollectResult {
 			Links:       []string{"https://example.com/next"},
 			Images:      []string{"https://cdn.example.com/cover.jpg", "https://cdn.example.com/missing.jpg"},
 			Audios:      []string{"https://cdn.example.com/lesson.mp3"},
+			ImageDetails: []parser.ResourceContext{{
+				URL: "https://cdn.example.com/cover.jpg", Name: "封面图", Description: "课程封面说明",
+				Alt: "课程封面替代文本", Title: "课程封面标题", Caption: "第一课封面",
+				Context: "第一课介绍与封面图片", Area: "figure", Section: "第一课", Element: "img", Position: 1,
+			}},
+			AudioDetails: []parser.ResourceContext{{
+				URL: "https://cdn.example.com/lesson.mp3", Name: "第一课听力", Description: "日语听力练习",
+				Title: "播放第一课", Context: "请先阅读课文，再播放听力。", Area: "audio-player", Section: "第一课", Element: "audio", Position: 1,
+			}},
 		},
 		Downloads: &fetcher.BatchResult{
 			Total:     4,
@@ -133,7 +142,14 @@ func TestMarkdownIncludesPageAndResourceResults(t *testing.T) {
 		"成功：2",
 		"失败：1",
 		"已跳过：1",
-		"| image | success | cover image.jpg | jpeg | image/jpeg | 否 | 5 bytes | abc123cover |",
+		"| image | success | 封面图 | 课程封面说明 | figure | cover image.jpg | jpeg | image/jpeg | 否 | 5 bytes | abc123cover |",
+		"- 名称：封面图",
+		"- Alt：课程封面替代文本",
+		"- Title：课程封面标题",
+		"- 图片/音频标题：第一课封面",
+		"- 所属章节：第一课",
+		"- 名称：第一课听力",
+		"- 所属区域：audio-player（元素：audio）",
 		"| image | skipped | — | — | — |",
 		"[missing_file] https://cdn.example.com/missing.jpg",
 	} {
@@ -211,7 +227,9 @@ func TestJSONProducesValidCollectionDocument(t *testing.T) {
 	manifestImage, ok := manifestItems[0].(map[string]any)
 	if !ok || manifestImage["type"] != "image" || manifestImage["status"] != "success" ||
 		manifestImage["localPath"] != "images/cover image.jpg" || manifestImage["size"] != float64(5) ||
-		manifestImage["sha256"] != "abc123cover" || manifestImage["contentType"] != "image/jpeg" || manifestImage["detectedContentType"] != "image/jpeg" || manifestImage["format"] != "jpeg" || manifestImage["extensionCorrected"] != false {
+		manifestImage["sha256"] != "abc123cover" || manifestImage["contentType"] != "image/jpeg" || manifestImage["detectedContentType"] != "image/jpeg" || manifestImage["format"] != "jpeg" || manifestImage["extensionCorrected"] != false ||
+		manifestImage["name"] != "封面图" || manifestImage["alt"] != "课程封面替代文本" ||
+		manifestImage["caption"] != "第一课封面" || manifestImage["area"] != "figure" || manifestImage["position"] != float64(1) {
 		t.Errorf("successful resource manifest entry is incorrect: %#v", manifestItems[0])
 	}
 	manifestSkipped, ok := manifestItems[3].(map[string]any)
@@ -232,6 +250,14 @@ func TestJSONProducesValidCollectionDocument(t *testing.T) {
 	page, ok := decoded["page"].(map[string]any)
 	if !ok || page["title"] != "示例文章 [测试]" {
 		t.Errorf("page title was not preserved: %#v", decoded["page"])
+	}
+	pageImageDetails, ok := page["imageDetails"].([]any)
+	if !ok || len(pageImageDetails) != 1 || pageImageDetails[0].(map[string]any)["name"] != "封面图" {
+		t.Errorf("page image context was not exported: %#v", page["imageDetails"])
+	}
+	pageAudioDetails, ok := page["audioDetails"].([]any)
+	if !ok || len(pageAudioDetails) != 1 || pageAudioDetails[0].(map[string]any)["name"] != "第一课听力" {
+		t.Errorf("page audio context was not exported: %#v", page["audioDetails"])
 	}
 	downloads, ok := decoded["downloads"].(map[string]any)
 	if !ok || downloads["succeeded"] != float64(2) {
