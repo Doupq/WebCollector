@@ -691,7 +691,18 @@ func extractResourceContexts(doc *goquery.Document, baseURL string, images, audi
 			if metaDescription == "" { metaDescription = value }
 		case "og:image:alt", "twitter:image:alt":
 			if metaImageAlt == "" { metaImageAlt = value }
+		}
+	})
+	doc.Find("meta").Each(func(_ int, meta *goquery.Selection) {
+		property, _ := meta.Attr("property")
+		name, _ := meta.Attr("name")
+		itemProp, _ := meta.Attr("itemprop")
+		key := strings.ToLower(strings.TrimSpace(property))
+		if key == "" { key = strings.ToLower(strings.TrimSpace(name)) }
+		if key == "" { key = strings.ToLower(strings.TrimSpace(itemProp)) }
+		switch key {
 		case "og:image", "og:image:url", "og:image:secure_url", "twitter:image", "twitter:image:src", "image", "thumbnail":
+			value, _ := meta.Attr("content")
 			if target := imageByURL[normalizeResolvedURL(baseURL, value)]; target != nil {
 				if target.Name == "" { target.Name = metaTitle }
 				if target.Description == "" { target.Description = metaDescription }
