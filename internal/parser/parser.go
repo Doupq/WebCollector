@@ -778,6 +778,12 @@ func resourceContextFromNode(node *goquery.Selection, kind string) ResourceConte
 
 	parent := resourceContextParent(node, kind)
 	if parent.Length() > 0 {
+		if detail.Name == "" {
+			detail.Name = firstNonEmptyAttribute(parent, "data-title", "data-name", "title", "aria-label")
+		}
+		if detail.Description == "" {
+			detail.Description = firstNonEmptyAttribute(parent, "data-description", "data-summary", "data-caption")
+		}
 		detail.Context = truncateResourceText(normalizeText(parent.Text()), 320)
 		detail.Area = resourceArea(parent)
 		detail.Section = resourceSection(parent)
