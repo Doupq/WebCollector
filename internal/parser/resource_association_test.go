@@ -4,10 +4,10 @@ import "testing"
 
 func TestParseHTMLAssociatesCSSAndSocialPreviewContext(t *testing.T) {
 	html := `<html><head>
-		<meta property="og:title" content="Shared article title">
-		<meta property="og:description" content="Summary shown in social previews">
-		<meta property="og:image:alt" content="Social preview cover">
 		<meta property="og:image" content="/images/social-card.jpg">
+		<meta property="og:image:alt" content="Social preview cover">
+		<meta property="og:description" content="Summary shown in social previews">
+		<meta property="og:title" content="Shared article title">
 	</head><body>
 	<article>
 		<h1>Article heading</h1>
