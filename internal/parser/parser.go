@@ -676,7 +676,7 @@ func extractResourceContexts(doc *goquery.Document, baseURL string, images, audi
 		}
 	})
 
-	doc.Find("audio, audio source, source[type^='audio/'], [data-audio], [data-audio-src], [data-audio-url], [data-track], [data-track-url], [data-voice], [data-voice-src], [data-player-src], [data-stream-url]").Each(func(_ int, node *goquery.Selection) {
+	doc.Find("*").Each(func(_ int, node *goquery.Selection) {
 		detail := resourceContextFromNode(node, "audio")
 		for _, resourceURL := range audioURLsFromNode(node, baseURL) {
 			if target := audioByURL[resourceURL]; target != nil {
@@ -762,7 +762,11 @@ func resourceContextFromNode(node *goquery.Selection, kind string) ResourceConte
 	detail := ResourceContext{Element: goquery.NodeName(node)}
 	detail.Alt, _ = node.Attr("alt")
 	detail.Title, _ = node.Attr("title")
-	detail.Name = firstNonEmptyAttribute(node, "data-title", "data-name", "title", "aria-label", "alt")
+	if detail.Element == "a" {
+		detail.Name = firstNonEmptyAttribute(node, "data-title", "data-name", "aria-label")
+	} else {
+		detail.Name = firstNonEmptyAttribute(node, "data-title", "data-name", "title", "aria-label", "alt")
+	}
 	detail.Description = firstNonEmptyAttribute(node, "data-description", "data-summary", "data-caption")
 	detail.Caption = strings.TrimSpace(node.Closest("figure").Find("figcaption").First().Text())
 	if detail.Caption == "" {
