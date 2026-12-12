@@ -948,33 +948,51 @@ func walkStructuredMedia(value any, inheritedKind string, images, audios *[]stri
 		for _, key := range keys {
 			child := item[key]
 			switch strings.ToLower(key) {
+			case "@type", "type":
+				continue
 			case "image", "images", "thumbnail", "thumbnailurl", "thumbnail_url", "poster", "cover", "artwork":
-				walkStructuredMedia(child, "image", images, audios, baseURL)
+				if images != nil {
+					walkStructuredMedia(child, "image", images, audios, baseURL)
+				}
 			case "audio", "audiourl", "audio_url", "audiofile", "audio_file", "streamurl", "stream_url":
-				walkStructuredMedia(child, "audio", images, audios, baseURL)
+				if audios != nil {
+					walkStructuredMedia(child, "audio", images, audios, baseURL)
+				}
 			case "contenturl", "content_url", "url":
-				if kind == "image" {
+				if kind == "image" && images != nil {
 					addStructuredImageValue(images, baseURL, child)
-				} else if kind == "audio" {
+				} else if kind == "audio" && audios != nil {
 					addStructuredAudioValue(audios, baseURL, child)
-				} else {
+				} else if _, ok := child.(map[string]any); ok {
+					walkStructuredMedia(child, kind, images, audios, baseURL)
+				} else if _, ok := child.([]any); ok {
 					walkStructuredMedia(child, kind, images, audios, baseURL)
 				}
 			default:
-				walkStructuredMedia(child, kind, images, audios, baseURL)
+				switch child.(type) {
+				case map[string]any, []any:
+					walkStructuredMedia(child, kind, images, audios, baseURL)
+				}
 			}
 		}
 	case string:
 		switch inheritedKind {
 		case "image":
-			addImageResourceURLs(images, baseURL, item)
+			if images != nil {
+				addImageResourceURLs(images, baseURL, item)
+			}
 		case "audio":
-			addAudioURLList(audios, baseURL, item)
+			if audios != nil {
+				addAudioURLList(audios, baseURL, item)
+			}
 		}
 	}
 }
 
 func addStructuredImageValue(images *[]string, baseURL string, value any) {
+	if images == nil {
+		return
+	}
 	switch item := value.(type) {
 	case string:
 		addImageResourceURLs(images, baseURL, item)
