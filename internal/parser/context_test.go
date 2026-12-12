@@ -31,21 +31,22 @@ func TestParseHTMLExtractsImageAndAudioResourceContexts(t *testing.T) {
 	if len(result.ImageDetails) != 2 {
 		t.Fatalf("ImageDetails length = %d, want 2: %#v", len(result.ImageDetails), result.ImageDetails)
 	}
-	thumb := result.ImageDetails[0]
+	original := result.ImageDetails[0]
+	if original.URL != "https://example.com/images/greeting-original.jpg" ||
+		original.Alt != "A student greeting a teacher" ||
+		original.Caption != "Greeting practice in a classroom." ||
+		original.Position != 1 {
+		t.Errorf("linked original image context was not merged: %+v", original)
+	}
+	thumb := result.ImageDetails[1]
 	if thumb.URL != "https://example.com/images/greeting-thumb.jpg" ||
 		thumb.Alt != "A student greeting a teacher" ||
 		thumb.Title != "Greeting scene" ||
 		thumb.Name != "Greeting scene" ||
 		thumb.Caption != "Greeting practice in a classroom." ||
 		thumb.Area != "figure" ||
-		thumb.Position != 1 {
+		thumb.Position != 2 {
 		t.Errorf("thumbnail context was not extracted correctly: %+v", thumb)
-	}
-	original := result.ImageDetails[1]
-	if original.URL != "https://example.com/images/greeting-original.jpg" ||
-		original.Alt != "A student greeting a teacher" ||
-		original.Caption != "Greeting practice in a classroom." {
-		t.Errorf("linked original image context was not merged: %+v", original)
 	}
 
 	if len(result.AudioDetails) != 1 {
