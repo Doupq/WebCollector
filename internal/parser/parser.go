@@ -628,7 +628,7 @@ func appendUnique(items []string, value string) []string {
 
 
 
-var resourceContextLabelPattern = regexp.MustCompile(\`(?i)(player|audio|track|episode|gallery|photo|image|media|caption)\`)
+var resourceContextLabelPattern = regexp.MustCompile("(?i)(player|audio|track|episode|gallery|photo|image|media|caption)")
 
 // extractResourceContexts enriches the discovered URL lists without changing their order or contents.
 func extractResourceContexts(doc *goquery.Document, baseURL string, images, audios []string) ([]ResourceContext, []ResourceContext) {
