@@ -963,6 +963,17 @@ func resourceSection(node, parent *goquery.Selection) string {
 		if candidate.Get(0) == target {
 			return false
 		}
+		insideResourceContainer := false
+		candidate.Parents().EachWithBreak(func(_ int, ancestor *goquery.Selection) bool {
+			if ancestor.Get(0) == parent.Get(0) {
+				insideResourceContainer = true
+				return false
+			}
+			return true
+		})
+		if insideResourceContainer {
+			return true
+		}
 		switch goquery.NodeName(candidate) {
 		case "h1", "h2", "h3", "h4", "h5", "h6":
 			if text := normalizeText(candidate.Text()); text != "" {
