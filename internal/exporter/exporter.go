@@ -11,6 +11,7 @@ import (
 
 	"github.com/Doupq/WebCollector/internal/collector"
 	"github.com/Doupq/WebCollector/internal/fetcher"
+	"github.com/Doupq/WebCollector/internal/parser"
 )
 
 var ErrInvalidResult = errors.New("invalid collection result")
@@ -44,6 +45,16 @@ type ResourceManifestItem struct {
 	ErrorKind      string               `json:"errorKind,omitempty"`
 	Error          string               `json:"error,omitempty"`
 	DuplicateOf    *int                 `json:"duplicateOf,omitempty"`
+	Name           string               `json:"name,omitempty"`
+	Description    string               `json:"description,omitempty"`
+	Alt            string               `json:"alt,omitempty"`
+	Title          string               `json:"title,omitempty"`
+	Caption        string               `json:"caption,omitempty"`
+	Context        string               `json:"context,omitempty"`
+	Area           string               `json:"area,omitempty"`
+	Section        string               `json:"section,omitempty"`
+	Element        string               `json:"element,omitempty"`
+	Position       int                  `json:"position,omitempty"`
 }
 
 // BuildResourceManifest creates a stable, portable resource list in input order.
@@ -65,6 +76,17 @@ func BuildResourceManifest(result *collector.CollectResult) ResourceManifest {
 			DurationMs: item.DurationMs, ErrorKind: item.ErrorKind, Error: item.Error,
 			DuplicateOf: item.DuplicateOf,
 		}
+		context := resourceContextFor(result.Page, item.Resource.Type, item.Resource.URL)
+		entry.Name = context.Name
+		entry.Description = context.Description
+		entry.Alt = context.Alt
+		entry.Title = context.Title
+		entry.Caption = context.Caption
+		entry.Context = context.Context
+		entry.Area = context.Area
+		entry.Section = context.Section
+		entry.Element = context.Element
+		entry.Position = context.Position
 		if item.Download != nil {
 			entry.LocalPath = relativeResourcePath(result.OutputDir, item.Download.Path)
 			entry.FileName = item.Download.FileName
@@ -209,10 +231,17 @@ func Markdown(result *collector.CollectResult) ([]byte, error) {
 	fmt.Fprintf(&output, "- 已取消：%d\n", manifest.Canceled)
 	fmt.Fprintf(&output, "- 已跳过：%d\n", manifest.Skipped)
 	if len(manifest.Items) > 0 {
-		output.WriteString("\n| 类型 | 状态 | 文件名 | 格式 | 检测 MIME | 扩展名修正 | 大小 | SHA256 |\n|---|---|---|---|---|---|---:|---|\n")
+		output.WriteString("\n| 类型 | 状态 | 名称 | 说明 | 区域 | 文件名 | 格式 | 检测 MIME | 扩展名修正 | 大小 | SHA256 |\n|---|---|---|---|---|---|---|---|---|---:|---|\n")
 		for _, item := range manifest.Items {
 			name := item.FileName
 			if name == "" { name = "—" }
+			resourceName := item.Name
+			if resourceName == "" { resourceName = "—" }
+			description := item.Description
+			if description == "" { description = item.Caption }
+			if description == "" { description = "—" }
+			area := item.Area
+			if area == "" { area = "—" }
 			size := "—"
 			if item.Size > 0 { size = fmt.Sprintf("%d bytes", item.Size) }
 			format := item.Format
@@ -223,7 +252,9 @@ func Markdown(result *collector.CollectResult) ([]byte, error) {
 			if item.ExtensionCorrected { corrected = "是" }
 			checksum := item.SHA256
 			if checksum == "" { checksum = "—" } else if len(checksum) > 12 { checksum = checksum[:12] + "…" }
-			fmt.Fprintf(&output, "| %s | %s | %s | %s | %s | %s | %s | %s |\n", item.Type, item.Status, escapeMarkdown(name), format, detectedType, corrected, size, checksum)
+			fmt.Fprintf(&output, "| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n",
+				item.Type, item.Status, escapeMarkdownCell(resourceName), escapeMarkdownCell(description),
+				escapeMarkdownCell(area), escapeMarkdownCell(name), format, detectedType, corrected, size, checksum)
 		}
 	}
 
@@ -324,9 +355,11 @@ func writeResources(output *bytes.Buffer, result *collector.CollectResult, resou
 	}
 
 	for _, resourceURL := range urls {
+		context := resourceContextFor(result.Page, resourceType, resourceURL)
 		item, exists := downloads[resourceURL]
 		if !exists {
 			fmt.Fprintf(output, "- %s（未下载）\n", resourceURL)
+			writeResourceContext(output, context)
 			continue
 		}
 
@@ -357,8 +390,61 @@ func writeResources(output *bytes.Buffer, result *collector.CollectResult, resou
 		default:
 			fmt.Fprintf(output, "- %s（下载失败：%s）\n", resourceURL, escapeMarkdown(item.Error))
 		}
+		writeResourceContext(output, context)
 		writeItemDiagnostics(output, item)
 	}
+}
+
+func resourceContextFor(page *parser.PageData, resourceType fetcher.ResourceType, resourceURL string) parser.ResourceContext {
+	if page == nil {
+		return parser.ResourceContext{}
+	}
+	details := page.ImageDetails
+	if resourceType == fetcher.ResourceAudio {
+		details = page.AudioDetails
+	}
+	for _, detail := range details {
+		if detail.URL == resourceURL {
+			return detail
+		}
+	}
+	return parser.ResourceContext{URL: resourceURL}
+}
+
+func writeResourceContext(output *bytes.Buffer, detail parser.ResourceContext) {
+	if detail.Name != "" {
+		fmt.Fprintf(output, "  - 名称：%s\n", escapeMarkdown(detail.Name))
+	}
+	if detail.Alt != "" {
+		fmt.Fprintf(output, "  - Alt：%s\n", escapeMarkdown(detail.Alt))
+	}
+	if detail.Title != "" {
+		fmt.Fprintf(output, "  - Title：%s\n", escapeMarkdown(detail.Title))
+	}
+	if detail.Description != "" {
+		fmt.Fprintf(output, "  - 说明：%s\n", escapeMarkdown(detail.Description))
+	}
+	if detail.Caption != "" && detail.Caption != detail.Description {
+		fmt.Fprintf(output, "  - 图片/音频标题：%s\n", escapeMarkdown(detail.Caption))
+	}
+	if detail.Section != "" {
+		fmt.Fprintf(output, "  - 所属章节：%s\n", escapeMarkdown(detail.Section))
+	}
+	if detail.Area != "" || detail.Element != "" {
+		fmt.Fprintf(output, "  - 所属区域：%s（元素：%s）\n", detail.Area, detail.Element)
+	}
+	if detail.Context != "" {
+		fmt.Fprintf(output, "  - 周围内容：%s\n", escapeMarkdown(detail.Context))
+	}
+	if detail.Position > 0 {
+		fmt.Fprintf(output, "  - 页面资源位置：第 %d 项\n", detail.Position)
+	}
+}
+
+func escapeMarkdownCell(value string) string {
+	value = strings.ReplaceAll(value, "\\r", " ")
+	value = strings.ReplaceAll(value, "\\n", " ")
+	return escapeMarkdown(strings.ReplaceAll(value, "|", "\\|"))
 }
 
 func writeItemDiagnostics(output *bytes.Buffer, item fetcher.BatchItemResult) {
