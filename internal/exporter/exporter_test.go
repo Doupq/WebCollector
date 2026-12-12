@@ -178,7 +178,7 @@ func TestResourceManifestPreservesCorrectedExtensionFlag(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Markdown() error = %v", err)
 	}
-	if !strings.Contains(string(markdown), "| image | success | cover.png | jpeg | image/jpeg | 是 |") {
+	if !strings.Contains(string(markdown), "| image | success | 封面图 | 课程封面说明 | figure | cover.png | jpeg | image/jpeg | 是 |") {
 		t.Errorf("Markdown should mark corrected extensions: %s", markdown)
 	}
 
