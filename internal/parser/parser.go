@@ -674,6 +674,13 @@ func extractResourceContexts(doc *goquery.Document, baseURL string, images, audi
 		audioByURL[resourceURL] = &copy
 	}
 
+	doc.Find("script").Each(func(_ int, script *goquery.Selection) {
+		var structured any
+		if err := json.Unmarshal([]byte(strings.TrimSpace(script.Text())), &structured); err == nil {
+			walkStructuredResourceContext(structured, "", baseURL, imageByURL, audioByURL)
+		}
+	})
+
 	var metaTitle, metaDescription, metaImageAlt string
 	doc.Find("meta").Each(func(_ int, meta *goquery.Selection) {
 		property, _ := meta.Attr("property")
@@ -1120,4 +1127,71 @@ func imageURLsFromCSS(css, baseURL string) []string {
 		}
 	}
 	return urls
+}
+
+
+func walkStructuredResourceContext(value any, inheritedKind, baseURL string, images, audios map[string]*ResourceContext) {
+	switch item := value.(type) {
+	case []any:
+		for _, child := range item {
+			walkStructuredResourceContext(child, inheritedKind, baseURL, images, audios)
+		}
+	case map[string]any:
+		kind := inheritedKind
+		if typeValue, ok := item["@type"]; ok {
+			typeName := strings.ToLower(fmt.Sprint(typeValue))
+			switch {
+			case strings.Contains(typeName, "imageobject"):
+				kind = "image"
+			case strings.Contains(typeName, "audioobject"):
+				kind = "audio"
+			}
+		}
+		if kind == "image" || kind == "audio" {
+			detail := ResourceContext{
+				Name: firstStructuredString(item, "name", "headline"),
+				Description: firstStructuredString(item, "description"),
+				Alt: firstStructuredString(item, "alt", "alternateName"),
+				Title: firstStructuredString(item, "title"),
+				Caption: firstStructuredString(item, "caption"),
+				Element: "json-ld",
+			}
+			for _, key := range []string{"url", "contentUrl", "content_url"} {
+				if rawURL, ok := item[key].(string); ok {
+					resolved := normalizeResolvedURL(baseURL, rawURL)
+					if kind == "image" {
+						mergeResourceContext(images[resolved], detail)
+					} else {
+						mergeResourceContext(audios[resolved], detail)
+					}
+				}
+			}
+		}
+		for key, child := range item {
+			switch strings.ToLower(key) {
+			case "image", "images", "thumbnail", "thumbnailurl", "thumbnail_url", "poster", "cover", "artwork":
+				walkStructuredResourceContext(child, "image", baseURL, images, audios)
+			case "audio", "audiourl", "audio_url", "audiofile", "audio_file", "streamurl", "stream_url":
+				walkStructuredResourceContext(child, "audio", baseURL, images, audios)
+			default:
+				switch child.(type) {
+				case map[string]any, []any:
+					if kind == "" {
+						walkStructuredResourceContext(child, "", baseURL, images, audios)
+					}
+				}
+			}
+		}
+	}
+}
+
+func firstStructuredString(values map[string]any, keys ...string) string {
+	for _, key := range keys {
+		if value, ok := values[key].(string); ok {
+			if value = strings.TrimSpace(value); value != "" {
+				return value
+			}
+		}
+	}
+	return ""
 }
