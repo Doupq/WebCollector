@@ -875,8 +875,11 @@ func resourceContextFromNode(node *goquery.Selection, kind string) ResourceConte
 
 	parent := resourceContextParent(node)
 	if parent.Length() > 0 {
-		if detail.Name == "" {
-			detail.Name = firstNonEmptyAttribute(parent, "data-title", "data-name", "title", "aria-label")
+		parentName := firstNonEmptyAttribute(parent, "data-title", "data-name", "title", "aria-label")
+		if kind == "audio" && parentName != "" {
+			detail.Name = parentName
+		} else if detail.Name == "" {
+			detail.Name = parentName
 		}
 		if detail.Description == "" {
 			detail.Description = firstNonEmptyAttribute(parent, "data-description", "data-summary", "data-caption")
