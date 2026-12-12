@@ -12,8 +12,8 @@ func TestParseHTMLExtractsStructuredJSONLDMedia(t *testing.T) {
 		"@context": "https://schema.org",
 		"@type": "Article",
 		"headline": "A Japanese lesson",
-		"image": {"@type": "ImageObject", "url": "/images/structured-cover.jpg", "caption": "Lesson cover"},
-		"audio": {"@type": "AudioObject", "contentUrl": "/audio/structured-lesson.mp3", "name": "Lesson audio"},
+		"image": {"@type": "ImageObject", "url": "/images/structured-cover.jpg", "name": "Structured cover", "description": "Structured image description", "caption": "Lesson cover"},
+		"audio": {"@type": "AudioObject", "contentUrl": "/audio/structured-lesson.mp3", "name": "Lesson audio", "description": "Structured audio description"},
 		"video": {"@type": "VideoObject", "contentUrl": "/video/lesson.mp4", "thumbnailUrl": "/images/video-thumbnail.webp"}
 	}
 	</script>
@@ -33,6 +33,15 @@ func TestParseHTMLExtractsStructuredJSONLDMedia(t *testing.T) {
 	wantAudios := []string{"https://example.com/audio/structured-lesson.mp3"}
 	if !reflect.DeepEqual(result.Audios, wantAudios) {
 		t.Fatalf("JSON-LD audio extraction mismatch:\n got: %#v\nwant: %#v", result.Audios, wantAudios)
+	}
+	if len(result.ImageDetails) != 2 || result.ImageDetails[0].Name != "Structured cover" ||
+		result.ImageDetails[0].Description != "Structured image description" ||
+		result.ImageDetails[0].Caption != "Lesson cover" {
+		t.Errorf("JSON-LD image metadata was not associated: %#v", result.ImageDetails)
+	}
+	if len(result.AudioDetails) != 1 || result.AudioDetails[0].Name != "Lesson audio" ||
+		result.AudioDetails[0].Description != "Structured audio description" {
+		t.Errorf("JSON-LD audio metadata was not associated: %#v", result.AudioDetails)
 	}
 }
 
