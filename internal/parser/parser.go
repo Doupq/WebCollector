@@ -864,7 +864,7 @@ func resourceContextFromNode(node *goquery.Selection, kind string) ResourceConte
 	} else {
 		detail.Name = firstNonEmptyAttribute(node, "data-title", "data-name", "title", "aria-label", "alt")
 	}
-	detail.Description = firstNonEmptyAttribute(node, "data-description", "data-summary", "data-caption")
+	detail.Description = firstNonEmptyAttribute(node, "data-description", "data-summary", "data-caption", "data-tippy-content", "data-tooltip", "aria-description")
 	detail.Caption = strings.TrimSpace(node.Closest("figure").Find("figcaption").First().Text())
 	if detail.Caption == "" {
 		detail.Caption = strings.TrimSpace(node.Parent().Find(".caption, .image-caption, .audio-caption").First().Text())
