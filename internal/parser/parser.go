@@ -13,13 +13,30 @@ import (
 
 // PageData 保存解析后的网页内容。
 type PageData struct {
-	URL         string   `json:"url"`
-	Title       string   `json:"title"`
-	Description string   `json:"description"`
-	Text        string   `json:"text"`
-	Links       []string `json:"links"`
-	Images      []string `json:"images"`
-	Audios      []string `json:"audios"`
+	URL          string            `json:"url"`
+	Title        string            `json:"title"`
+	Description  string            `json:"description"`
+	Text         string            `json:"text"`
+	Links        []string          `json:"links"`
+	Images       []string          `json:"images"`
+	Audios       []string          `json:"audios"`
+	ImageDetails []ResourceContext `json:"imageDetails,omitempty"`
+	AudioDetails []ResourceContext `json:"audioDetails,omitempty"`
+}
+
+// ResourceContext records the role and surrounding text of a media resource on its source page.
+type ResourceContext struct {
+	URL         string `json:"url"`
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+	Alt         string `json:"alt,omitempty"`
+	Title       string `json:"title,omitempty"`
+	Caption     string `json:"caption,omitempty"`
+	Context     string `json:"context,omitempty"`
+	Area        string `json:"area,omitempty"`
+	Section     string `json:"section,omitempty"`
+	Element     string `json:"element,omitempty"`
+	Position    int    `json:"position"`
 }
 
 // ParseHTML 解析 HTML 文档。
@@ -158,6 +175,9 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 	for _, css := range cssContents {
 		addCSSURLs(&result.Images, pageURL, css)
 	}
+
+	// Capture source-page context before boilerplate and script nodes are removed.
+	result.ImageDetails, result.AudioDetails = extractResourceContexts(doc, pageURL, result.Images, result.Audios)
 
 	// 正文提取前移除脚本、导航、页脚、侧栏及常见非正文区域。
 	doc.Find("script, style, noscript, template, nav, footer, header, aside, [role='navigation'], [role='contentinfo'], [aria-hidden='true'], [hidden], .navbar, .navigation, .menu, .sidebar, .footer, .header, .cookie-banner, .modal, .popup").Remove()
@@ -606,3 +626,254 @@ func appendUnique(items []string, value string) []string {
 	return append(items, value)
 }
 
+
+
+var resourceContextLabelPattern = regexp.MustCompile(\`(?i)(player|audio|track|episode|gallery|photo|image|media|caption)\`)
+
+// extractResourceContexts enriches the discovered URL lists without changing their order or contents.
+func extractResourceContexts(doc *goquery.Document, baseURL string, images, audios []string) ([]ResourceContext, []ResourceContext) {
+	imageByURL := make(map[string]*ResourceContext, len(images))
+	audioByURL := make(map[string]*ResourceContext, len(audios))
+	imageDetails := make([]ResourceContext, len(images))
+	audioDetails := make([]ResourceContext, len(audios))
+	for i, resourceURL := range images {
+		detail := ResourceContext{URL: resourceURL, Position: i + 1}
+		imageDetails[i] = detail
+		copy := detail
+		imageByURL[resourceURL] = &copy
+	}
+	for i, resourceURL := range audios {
+		detail := ResourceContext{URL: resourceURL, Position: i + 1}
+		audioDetails[i] = detail
+		copy := detail
+		audioByURL[resourceURL] = &copy
+	}
+
+	doc.Find("img, picture source").Each(func(_ int, node *goquery.Selection) {
+		if isLikelyNonContentImage(node) {
+			return
+		}
+		detail := resourceContextFromNode(node, "image")
+		for _, resourceURL := range imageURLsFromNode(node, baseURL) {
+			if target := imageByURL[resourceURL]; target != nil {
+				mergeResourceContext(target, detail)
+			}
+		}
+	})
+
+	doc.Find("a[href]").Each(func(_ int, node *goquery.Selection) {
+		href, exists := node.Attr("href")
+		if !exists {
+			return
+		}
+		resourceURL := normalizeResolvedURL(baseURL, href)
+		if target := imageByURL[resourceURL]; target != nil {
+			detail := resourceContextFromNode(node, "image")
+			if image := node.Find("img").First(); image.Length() > 0 {
+				mergeResourceContext(&detail, resourceContextFromNode(image, "image"))
+			}
+			mergeResourceContext(target, detail)
+		}
+	})
+
+	doc.Find("audio, audio source, source[type^='audio/'], [data-audio], [data-audio-src], [data-audio-url], [data-track], [data-track-url], [data-voice], [data-voice-src], [data-player-src], [data-stream-url]").Each(func(_ int, node *goquery.Selection) {
+		detail := resourceContextFromNode(node, "audio")
+		for _, resourceURL := range audioURLsFromNode(node, baseURL) {
+			if target := audioByURL[resourceURL]; target != nil {
+				mergeResourceContext(target, detail)
+			}
+		}
+	})
+
+	for i := range imageDetails {
+		if target := imageByURL[imageDetails[i].URL]; target != nil {
+			imageDetails[i] = *target
+		}
+	}
+	for i := range audioDetails {
+		if target := audioByURL[audioDetails[i].URL]; target != nil {
+			audioDetails[i] = *target
+		}
+	}
+	return imageDetails, audioDetails
+}
+
+func imageURLsFromNode(node *goquery.Selection, baseURL string) []string {
+	var urls []string
+	for _, attr := range imageResourceAttributes {
+		if value, exists := node.Attr(attr); exists {
+			for _, candidate := range strings.Fields(value) {
+				resolved := normalizeResolvedURL(baseURL, candidate)
+				if resolved != "" && !isLikelyTrackingImageURL(candidate) {
+					urls = appendUnique(urls, resolved)
+				}
+			}
+		}
+	}
+	for _, attr := range imageSrcsetAttributes {
+		if value, exists := node.Attr(attr); exists {
+			for _, candidate := range splitSrcsetCandidates(value) {
+				fields := strings.Fields(strings.TrimSpace(candidate))
+				if len(fields) == 0 {
+					continue
+				}
+				resolved := normalizeResolvedURL(baseURL, fields[0])
+				if resolved != "" && !isLikelyTrackingImageURL(fields[0]) {
+					urls = appendUnique(urls, resolved)
+				}
+			}
+		}
+	}
+	return urls
+}
+
+func audioURLsFromNode(node *goquery.Selection, baseURL string) []string {
+	var urls []string
+	for _, attr := range audioAttributes {
+		if value, exists := node.Attr(attr); exists {
+			addAudioAttributeURLs(&urls, baseURL, value)
+		}
+	}
+	for _, attr := range genericAudioResourceAttributes {
+		if value, exists := node.Attr(attr); exists && audioURLPattern.MatchString(value) {
+			addEmbeddedAudioURLs(&urls, baseURL, value)
+		}
+	}
+	tag := goquery.NodeName(node)
+	if tag == "audio" || tag == "source" {
+		for _, attr := range resourceAttributes {
+			if value, exists := node.Attr(attr); exists {
+				addAudioURLList(&urls, baseURL, value)
+			}
+		}
+	}
+	return urls
+}
+
+func normalizeResolvedURL(baseURL, rawURL string) string {
+	resolved := resolveURL(baseURL, rawURL)
+	if resolved == "" {
+		return ""
+	}
+	return normalizeMediaURL(resolved)
+}
+
+func resourceContextFromNode(node *goquery.Selection, kind string) ResourceContext {
+	detail := ResourceContext{Element: goquery.NodeName(node)}
+	detail.Alt, _ = node.Attr("alt")
+	detail.Title, _ = node.Attr("title")
+	detail.Name = firstNonEmptyAttribute(node, "data-title", "data-name", "title", "aria-label", "alt")
+	detail.Description = firstNonEmptyAttribute(node, "data-description", "data-summary", "data-caption")
+	detail.Caption = strings.TrimSpace(node.Closest("figure").Find("figcaption").First().Text())
+	if detail.Caption == "" {
+		detail.Caption = strings.TrimSpace(node.Parent().Find(".caption, .image-caption, .audio-caption").First().Text())
+	}
+	if detail.Description == "" {
+		detail.Description = detail.Caption
+	}
+
+	parent := resourceContextParent(node, kind)
+	if parent.Length() > 0 {
+		detail.Context = truncateResourceText(normalizeText(parent.Text()), 320)
+		detail.Area = resourceArea(parent)
+		detail.Section = resourceSection(parent)
+	}
+	return detail
+}
+
+func firstNonEmptyAttribute(node *goquery.Selection, attrs ...string) string {
+	for _, attr := range attrs {
+		if value, exists := node.Attr(attr); exists {
+			if value = strings.TrimSpace(value); value != "" {
+				return value
+			}
+		}
+	}
+	return ""
+}
+
+func resourceContextParent(node *goquery.Selection, kind string) *goquery.Selection {
+	var fallback *goquery.Selection
+	node.Parents().EachWithBreak(func(_ int, parent *goquery.Selection) bool {
+		if fallback == nil {
+			fallback = parent
+		}
+		tag := goquery.NodeName(parent)
+		id, _ := parent.Attr("id")
+		className, _ := parent.Attr("class")
+		identity := strings.ToLower(id + " " + className)
+		if tag == "figure" || resourceContextLabelPattern.MatchString(identity) {
+			fallback = parent
+			return false
+		}
+		if tag == "section" || tag == "article" || tag == "main" {
+			fallback = parent
+		}
+		return true
+	})
+	if fallback == nil {
+		return node.Parent()
+	}
+	return fallback
+}
+
+func resourceArea(parent *goquery.Selection) string {
+	if parent.Length() == 0 {
+		return ""
+	}
+	tag := goquery.NodeName(parent)
+	if tag == "figure" {
+		return "figure"
+	}
+	id, _ := parent.Attr("id")
+	className, _ := parent.Attr("class")
+	identity := strings.ToLower(id + " " + className)
+	switch {
+	case strings.Contains(identity, "player") || strings.Contains(identity, "audio") || strings.Contains(identity, "track"):
+		return "audio-player"
+	case strings.Contains(identity, "gallery") || strings.Contains(identity, "photo") || strings.Contains(identity, "image"):
+		return "gallery"
+	case tag == "section":
+		return "section"
+	case tag == "article":
+		return "article"
+	case tag == "main":
+		return "main"
+	default:
+		return "container"
+	}
+}
+
+func resourceSection(parent *goquery.Selection) string {
+	if parent.Length() == 0 {
+		return ""
+	}
+	section := parent.Closest("section, article, main")
+	if section.Length() == 0 {
+		return ""
+	}
+	return truncateResourceText(normalizeText(section.Find("h1, h2, h3, h4, h5, h6").First().Text()), 120)
+}
+
+func truncateResourceText(value string, limit int) string {
+	runes := []rune(strings.TrimSpace(value))
+	if len(runes) <= limit {
+		return string(runes)
+	}
+	return string(runes[:limit]) + "…"
+}
+
+func mergeResourceContext(target *ResourceContext, incoming ResourceContext) {
+	if target == nil {
+		return
+	}
+	if target.Name == "" { target.Name = incoming.Name }
+	if target.Description == "" { target.Description = incoming.Description }
+	if target.Alt == "" { target.Alt = incoming.Alt }
+	if target.Title == "" { target.Title = incoming.Title }
+	if target.Caption == "" { target.Caption = incoming.Caption }
+	if target.Context == "" { target.Context = incoming.Context }
+	if target.Area == "" { target.Area = incoming.Area }
+	if target.Section == "" { target.Section = incoming.Section }
+	if target.Element == "" { target.Element = incoming.Element }
+}
