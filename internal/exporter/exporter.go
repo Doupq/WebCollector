@@ -445,7 +445,7 @@ func writeResourceContext(output *bytes.Buffer, detail parser.ResourceContext) {
 func escapeMarkdownCell(value string) string {
 	value = strings.ReplaceAll(value, "\r", " ")
 	value = strings.ReplaceAll(value, "\n", " ")
-	return escapeMarkdown(strings.ReplaceAll(value, "|", "\\|"))
+	return escapeMarkdown(value)
 }
 
 func writeItemDiagnostics(output *bytes.Buffer, item fetcher.BatchItemResult) {
