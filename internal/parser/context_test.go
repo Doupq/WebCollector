@@ -104,3 +104,25 @@ func TestParseHTMLMergesContextForRepeatedResourceURL(t *testing.T) {
 		t.Errorf("repeated resource context was not merged: %+v", detail)
 	}
 }
+
+
+func TestParseHTMLExtractsTooltipDescriptionForGalleryImages(t *testing.T) {
+	html := `<!doctype html><html><body>
+		<div class="gallery-container">
+			<a href="/img/001.jpg" class="gallery-item"><img src="/placeholder.jpg" data-src="/thumb/001.jpg" data-tippy-content="Young woman doing yoga outside"></a>
+		</div>
+	</body></html>`
+
+	result, err := ParseHTML(html, "https://example.com/gallery/")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	if len(result.ImageDetails) != 2 {
+		t.Fatalf("ImageDetails length = %d, want 2: %#v", len(result.ImageDetails), result.ImageDetails)
+	}
+	for _, detail := range result.ImageDetails {
+		if detail.Description != "Young woman doing yoga outside" {
+			t.Errorf("tooltip description was not associated with image %s: %+v", detail.URL, detail)
+		}
+	}
+}
