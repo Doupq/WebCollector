@@ -752,8 +752,12 @@ func extractResourceContexts(doc *goquery.Document, baseURL string, images, audi
 	})
 
 	doc.Find("*").Each(func(_ int, node *goquery.Selection) {
+		resourceURLs := audioURLsFromNode(node, baseURL)
+		if len(resourceURLs) == 0 {
+			return
+		}
 		detail := resourceContextFromNode(node, "audio")
-		for _, resourceURL := range audioURLsFromNode(node, baseURL) {
+		for _, resourceURL := range resourceURLs {
 			if target := audioByURL[resourceURL]; target != nil {
 				mergeResourceContext(target, detail)
 			}
@@ -851,7 +855,7 @@ func resourceContextFromNode(node *goquery.Selection, kind string) ResourceConte
 		detail.Description = detail.Caption
 	}
 
-	parent := resourceContextParent(node, kind)
+	parent := resourceContextParent(node)
 	if parent.Length() > 0 {
 		if detail.Name == "" {
 			detail.Name = firstNonEmptyAttribute(parent, "data-title", "data-name", "title", "aria-label")
@@ -877,7 +881,7 @@ func firstNonEmptyAttribute(node *goquery.Selection, attrs ...string) string {
 	return ""
 }
 
-func resourceContextParent(node *goquery.Selection, kind string) *goquery.Selection {
+func resourceContextParent(node *goquery.Selection) *goquery.Selection {
 	var fallback *goquery.Selection
 	node.Parents().EachWithBreak(func(_ int, parent *goquery.Selection) bool {
 		if fallback == nil {
