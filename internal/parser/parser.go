@@ -405,7 +405,7 @@ func extractMainText(doc *goquery.Document) string {
 		case "h1", "h2", "h3", "h4", "h5", "h6":
 			text := normalizeText(node.Text())
 			if text == "" { return }
-			block = strings.Repeat("#", len(tag)) + " " + text
+			block = strings.Repeat("#", int(tag[1]-48)) + " " + text
 		case "p":
 			block = normalizeText(node.Text())
 		case "li":
@@ -424,15 +424,26 @@ func extractMainText(doc *goquery.Document) string {
 	return normalizeText(root.Text())
 }
 
+
 func renderListItem(item *goquery.Selection) string {
+	return renderListItemAtDepth(item, 0)
+}
+
+func renderListItemAtDepth(item *goquery.Selection, depth int) string {
 	clone := item.Clone()
 	clone.Children().Filter("ul, ol").Remove()
 	text := normalizeText(clone.Text())
-	if text == "" { return "" }
-	depth := item.Parents().Filter("ul, ol").Length()
-	marker := "- "
-	if goquery.NodeName(item.Parent()) == "ol" { marker = orderedListMarker(item) }
-	return strings.Repeat("  ", depth) + marker + text
+	var lines []string
+	if text != "" {
+		marker := "- "
+		if goquery.NodeName(item.Parent()) == "ol" { marker = orderedListMarker(item) }
+		lines = append(lines, strings.Repeat("  ", depth)+marker+text)
+	}
+	item.Children().Filter("ul, ol").Children().Filter("li").Each(func(_ int, child *goquery.Selection) {
+		rendered := renderListItemAtDepth(child, depth+1)
+		if rendered != "" { lines = append(lines, rendered) }
+	})
+	return strings.Join(lines, "\n")
 }
 
 func orderedListMarker(item *goquery.Selection) string {
