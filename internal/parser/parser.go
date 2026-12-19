@@ -205,7 +205,7 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 	result.ImageDetails, result.AudioDetails = extractResourceContexts(doc, pageURL, result.Images, result.Audios)
 
 	// 正文提取前移除脚本、导航、页脚、侧栏及常见非正文区域。
-	doc.Find("script, style, noscript, template, nav, footer, header, aside, [role='navigation'], [role='contentinfo'], [aria-hidden='true'], [hidden], .navbar, .navigation, .menu, .sidebar, .footer, .header, .cookie-banner, .modal, .popup").Remove()
+	doc.Find("script, style, noscript, template, nav, footer, header, aside, button, input, select, textarea, option, svg, canvas, iframe, dialog, form, [role='navigation'], [role='contentinfo'], [role='search'], [aria-hidden='true'], [hidden], .navbar, .navigation, .menu, .sidebar, .footer, .header, .cookie-banner, .modal, .popup, .player-controls, .audio-controls, .share-toolbar").Remove()
 	doc.Find("body *").Each(func(_ int, s *goquery.Selection) {
 		if isBoilerplateElement(s) {
 			s.Remove()
@@ -386,46 +386,116 @@ func scoreContentCandidate(candidate *goquery.Selection) int {
 	return score
 }
 
+
 func extractMainText(doc *goquery.Document) string {
 	root := selectMainContent(doc)
 	if root.Length() == 0 {
 		return ""
 	}
 
-	var lines []string
-	root.Find("h1, h2, h3, h4, h5, h6, p, li, blockquote, pre").Each(func(_ int, s *goquery.Selection) {
-		// 忽略嵌套列表项及列表项内部段落，避免同一段内容重复输出。
-		tag := goquery.NodeName(s)
-		if tag == "li" && s.Parents().Filter("li").Length() > 0 {
-			return
-		}
-		if tag == "p" && s.Parents().Filter("li").Length() > 0 {
-			return
-		}
-		text := normalizeText(s.Text())
-		if text == "" {
-			return
-		}
+	var blocks []string
+	root.Find("h1, h2, h3, h4, h5, h6, p, li, blockquote, pre, table").Each(func(_ int, node *goquery.Selection) {
+		tag := goquery.NodeName(node)
+		if tag == "li" && node.Parents().Filter("li").Length() > 0 { return }
+		if tag == "p" && node.Parents().Filter("li").Length() > 0 { return }
+		if tag != "table" && node.Parents().Filter("table").Length() > 0 { return }
+
+		var block string
 		switch tag {
-		case "h1":
-			text = "# " + text
-		case "h2":
-			text = "## " + text
-		case "h3":
-			text = "### " + text
-		case "h4", "h5", "h6":
-			text = "#### " + text
+		case "h1", "h2", "h3", "h4", "h5", "h6":
+			text := normalizeText(node.Text())
+			if text == "" { return }
+			block = strings.Repeat("#", len(tag)) + " " + text
+		case "p":
+			block = normalizeText(node.Text())
 		case "li":
-			text = "- " + text
+			block = renderListItem(node)
 		case "blockquote":
-			text = "> " + text
+			text := normalizeText(node.Text())
+			if text != "" { block = "> " + strings.ReplaceAll(text, "\n", "\n> ") }
+		case "pre":
+			block = renderCodeBlock(node)
+		case "table":
+			block = renderMarkdownTable(node)
 		}
-		lines = append(lines, text)
+		if block != "" { blocks = append(blocks, block) }
 	})
-	if len(lines) > 0 {
-		return strings.Join(lines, "\n\n")
-	}
+	if len(blocks) > 0 { return strings.Join(blocks, "\n\n") }
 	return normalizeText(root.Text())
+}
+
+func renderListItem(item *goquery.Selection) string {
+	clone := item.Clone()
+	clone.Children().Filter("ul, ol").Remove()
+	text := normalizeText(clone.Text())
+	if text == "" { return "" }
+	depth := item.Parents().Filter("ul, ol").Length()
+	marker := "- "
+	if goquery.NodeName(item.Parent()) == "ol" { marker = orderedListMarker(item) }
+	return strings.Repeat("  ", depth) + marker + text
+}
+
+func orderedListMarker(item *goquery.Selection) string {
+	parent := item.Parent()
+	marker := 1
+	parent.Children().EachWithBreak(func(_ int, sibling *goquery.Selection) bool {
+		if goquery.NodeName(sibling) != "li" { return true }
+		if sibling.Get(0) == item.Get(0) { return false }
+		marker++
+		return true
+	})
+	if start, exists := parent.Attr("start"); exists {
+		var parsed int
+		if _, err := fmt.Sscanf(start, "%d", &parsed); err == nil && parsed > 0 { marker += parsed - 1 }
+	}
+	return fmt.Sprintf("%d. ", marker)
+}
+
+func renderCodeBlock(pre *goquery.Selection) string {
+	code := pre.Find("code").First()
+	content := pre.Text()
+	if code.Length() > 0 { content = code.Text() }
+	content = strings.Trim(content, "\n")
+	if strings.TrimSpace(content) == "" { return "" }
+	language := ""
+	if code.Length() > 0 {
+		className, _ := code.Attr("class")
+		for _, token := range strings.Fields(className) {
+			if strings.HasPrefix(token, "language-") {
+				language = strings.TrimPrefix(token, "language-")
+				break
+			}
+		}
+	}
+	return "~~~" + language + "\n" + content + "\n~~~"
+}
+
+func renderMarkdownTable(table *goquery.Selection) string {
+	var rows [][]string
+	table.Find("tr").Each(func(_ int, row *goquery.Selection) {
+		var cells []string
+		row.Children().Each(func(_ int, cell *goquery.Selection) {
+			tag := goquery.NodeName(cell)
+			if tag != "td" && tag != "th" { return }
+			value := strings.ReplaceAll(normalizeText(cell.Text()), "|", "\\|")
+			cells = append(cells, value)
+		})
+		if len(cells) > 0 { rows = append(rows, cells) }
+	})
+	if len(rows) == 0 { return "" }
+	width := 0
+	for _, row := range rows { if len(row) > width { width = len(row) } }
+	var lines []string
+	for i, row := range rows {
+		for len(row) < width { row = append(row, "") }
+		lines = append(lines, "| "+strings.Join(row, " | ")+" |")
+		if i == 0 {
+			separators := make([]string, width)
+			for j := range separators { separators[j] = "---" }
+			lines = append(lines, "| "+strings.Join(separators, " | ")+" |")
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func addResourceURLs(items *[]string, baseURL, rawURL string) {
