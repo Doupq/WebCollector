@@ -8,7 +8,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -19,7 +19,17 @@ import * as $models from "./models.js";
  * completed or failed tasks are returned unchanged.
  */
 export function CancelCollectionTask(taskID: string): $CancellablePromise<$models.CollectionTaskInfo | null> {
-    return $Call.ByID(2614948210, taskID);
+    return $Call.ByID(2614948210, taskID).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
+ * ClearCollectionHistory removes all terminal tasks while preserving active
+ * work. The operation is persisted before it reports success.
+ */
+export function ClearCollectionHistory(): $CancellablePromise<void> {
+    return $Call.ByID(1288181426);
 }
 
 /**
@@ -27,14 +37,26 @@ export function CancelCollectionTask(taskID: string): $CancellablePromise<$model
  * index.md + result.json bundle. outputRoot may be empty to use the default folder.
  */
 export function Collect(pageURL: string, outputRoot: string): $CancellablePromise<$models.CollectionResponse | null> {
-    return $Call.ByID(1527503473, pageURL, outputRoot);
+    return $Call.ByID(1527503473, pageURL, outputRoot).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
+/**
+ * DeleteCollectionTask removes one terminal task from history. Active tasks
+ * cannot be deleted, avoiding orphaned workers and confusing task state.
+ */
+export function DeleteCollectionTask(taskID: string): $CancellablePromise<void> {
+    return $Call.ByID(508253303, taskID);
 }
 
 /**
  * GetCollectionTask returns the latest snapshot for a task.
  */
 export function GetCollectionTask(taskID: string): $CancellablePromise<$models.CollectionTaskInfo | null> {
-    return $Call.ByID(398572574, taskID);
+    return $Call.ByID(398572574, taskID).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
@@ -42,6 +64,15 @@ export function GetCollectionTask(taskID: string): $CancellablePromise<$models.C
  */
 export function GetDefaultOutputDir(): $CancellablePromise<string> {
     return $Call.ByID(3472704572);
+}
+
+/**
+ * ListCollectionTasks returns task history ordered newest first.
+ */
+export function ListCollectionTasks(): $CancellablePromise<$models.CollectionTaskInfo[]> {
+    return $Call.ByID(3871729501).then(($result: any) => {
+        return $$createType4($result);
+    });
 }
 
 /**
@@ -57,5 +88,14 @@ export function OpenPath(path: string): $CancellablePromise<void> {
  * returns its task ID and initial state.
  */
 export function StartCollection(pageURL: string, outputRoot: string): $CancellablePromise<$models.CollectionTaskInfo | null> {
-    return $Call.ByID(1293907391, pageURL, outputRoot);
+    return $Call.ByID(1293907391, pageURL, outputRoot).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
+
+// Private type creation functions
+const $$createType0 = $models.CollectionTaskInfo.createFrom;
+const $$createType1 = $Create.Nullable($$createType0);
+const $$createType2 = $models.CollectionResponse.createFrom;
+const $$createType3 = $Create.Nullable($$createType2);
+const $$createType4 = $Create.Array($$createType0);
