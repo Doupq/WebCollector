@@ -39,12 +39,12 @@ type CollectionDownloadSummary struct {
 // CollectionResponse is the desktop-facing result returned after a collection
 // and its Markdown/JSON bundle have been written successfully.
 type CollectionResponse struct {
-	Page         CollectionPage            `json:"page"`
+	Page            CollectionPage            `json:"page"`
 	PageDiagnostics collector.PageDiagnostics `json:"pageDiagnostics"`
-	Downloads    CollectionDownloadSummary `json:"downloads"`
-	OutputDir    string                    `json:"outputDir"`
-	MarkdownPath string                    `json:"markdownPath"`
-	JSONPath     string                    `json:"jsonPath"`
+	Downloads       CollectionDownloadSummary `json:"downloads"`
+	OutputDir       string                    `json:"outputDir"`
+	MarkdownPath    string                    `json:"markdownPath"`
+	JSONPath        string                    `json:"jsonPath"`
 }
 
 // CollectionService exposes the collection pipeline to the Wails frontend.
@@ -52,6 +52,7 @@ type CollectionService struct {
 	collector       *collector.Collector
 	tasksMu         sync.RWMutex
 	tasks           map[string]*collectionTask
+	historyPath     string
 	progressMu      sync.RWMutex
 	progressEmitter func(CollectionProgressEvent)
 }
@@ -62,10 +63,13 @@ func NewCollectionService() *CollectionService {
 }
 
 func newCollectionService(config collector.Config) *CollectionService {
-	return &CollectionService{
-		collector: collector.New(config),
-		tasks:     make(map[string]*collectionTask),
+	service := &CollectionService{
+		collector:   collector.New(config),
+		tasks:       make(map[string]*collectionTask),
+		historyPath: defaultCollectionHistoryPath(),
 	}
+	service.loadTaskHistory()
+	return service
 }
 
 // GetDefaultOutputDir returns the default parent directory for collection bundles.
@@ -188,9 +192,9 @@ func (s *CollectionService) collectContext(ctx context.Context, pageURL, outputR
 			Audios:      result.Page.Audios,
 		},
 		PageDiagnostics: result.PageDiagnostics,
-		OutputDir:    collectionDir,
-		MarkdownPath: filepath.Join(collectionDir, "index.md"),
-		JSONPath:     filepath.Join(collectionDir, "result.json"),
+		OutputDir:       collectionDir,
+		MarkdownPath:    filepath.Join(collectionDir, "index.md"),
+		JSONPath:        filepath.Join(collectionDir, "result.json"),
 	}
 	if result.Downloads != nil {
 		response.Downloads = CollectionDownloadSummary{

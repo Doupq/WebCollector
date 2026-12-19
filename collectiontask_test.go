@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -172,8 +173,8 @@ func TestCollectionTaskReportsPageTimeoutDiagnostics(t *testing.T) {
 
 	service := newCollectionService(collector.Config{
 		PageTimeout: 25 * time.Millisecond,
-		Download: fetcher.Config{},
-		Batch: fetcher.BatchConfig{Retries: -1},
+		Download:    fetcher.Config{},
+		Batch:       fetcher.BatchConfig{Retries: -1},
 	})
 	started, err := service.StartCollection(server.URL, t.TempDir())
 	if err != nil {
@@ -191,5 +192,92 @@ func TestStartCollectionRejectsEmptyURL(t *testing.T) {
 	service := newTaskTestService()
 	if _, err := service.StartCollection("  ", t.TempDir()); err == nil {
 		t.Error("StartCollection() expected error for empty URL")
+	}
+}
+
+func TestCollectionTaskHistoryPersistsAndRestores(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, "<html><head><title>历史记录</title></head><body>正文</body></html>")
+	}))
+	defer server.Close()
+
+	historyPath := filepath.Join(t.TempDir(), "WebCollector", "history.json")
+	service := newTaskTestService()
+	service.tasks = make(map[string]*collectionTask)
+	service.historyPath = historyPath
+
+	started, err := service.StartCollection(server.URL, t.TempDir())
+	if err != nil {
+		t.Fatalf("StartCollection() error = %v", err)
+	}
+	completed := waitForTaskStatus(t, service, started.ID, CollectionTaskCompleted)
+	if _, err := os.Stat(historyPath); err != nil {
+		t.Fatalf("history file was not created: %v", err)
+	}
+
+	restarted := newTaskTestService()
+	restarted.tasks = make(map[string]*collectionTask)
+	restarted.historyPath = historyPath
+	restarted.loadTaskHistory()
+	entries, err := restarted.ListCollectionTasks()
+	if err != nil {
+		t.Fatalf("ListCollectionTasks() error = %v", err)
+	}
+	if len(entries) != 1 || entries[0].ID != completed.ID || entries[0].Status != CollectionTaskCompleted {
+		t.Fatalf("restored history = %#v", entries)
+	}
+	if entries[0].Result == nil || entries[0].Result.Page.Title != "历史记录" {
+		t.Fatalf("restored result was not preserved: %#v", entries[0].Result)
+	}
+}
+
+func TestCollectionTaskHistoryMarksInterruptedTasksFailed(t *testing.T) {
+	historyPath := filepath.Join(t.TempDir(), "history.json")
+	created := time.Now().Add(-time.Minute)
+	data := []byte(`[{
+		"id":"interrupted","url":"https://example.com",
+		"status":"running","createdAt":"` + created.Format(time.RFC3339Nano) + `"
+	}]`)
+	if err := os.WriteFile(historyPath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	service := newTaskTestService()
+	service.tasks = make(map[string]*collectionTask)
+	service.historyPath = historyPath
+	service.loadTaskHistory()
+	info, err := service.GetCollectionTask("interrupted")
+	if err != nil {
+		t.Fatalf("GetCollectionTask() error = %v", err)
+	}
+	if info.Status != CollectionTaskFailed || !strings.Contains(info.Error, "应用关闭") || info.FinishedAt.IsZero() {
+		t.Fatalf("interrupted task was not normalized: %#v", info)
+	}
+}
+
+func TestDeleteAndClearCollectionHistory(t *testing.T) {
+	service := newTaskTestService()
+	service.tasks = make(map[string]*collectionTask)
+	service.historyPath = filepath.Join(t.TempDir(), "history.json")
+	service.tasks["done-1"] = &collectionTask{info: CollectionTaskInfo{ID: "done-1", URL: "https://one.example", Status: CollectionTaskCompleted}}
+	service.tasks["done-2"] = &collectionTask{info: CollectionTaskInfo{ID: "done-2", URL: "https://two.example", Status: CollectionTaskFailed}}
+	service.tasks["active"] = &collectionTask{info: CollectionTaskInfo{ID: "active", URL: "https://active.example", Status: CollectionTaskRunning}}
+
+	if err := service.DeleteCollectionTask("active"); err == nil {
+		t.Fatal("DeleteCollectionTask() should reject active tasks")
+	}
+	if err := service.DeleteCollectionTask("done-1"); err != nil {
+		t.Fatalf("DeleteCollectionTask() error = %v", err)
+	}
+	if err := service.ClearCollectionHistory(); err != nil {
+		t.Fatalf("ClearCollectionHistory() error = %v", err)
+	}
+	entries, err := service.ListCollectionTasks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].ID != "active" {
+		t.Fatalf("clear should preserve active tasks only, got %#v", entries)
 	}
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Events } from '@wailsio/runtime'
 import { CollectionService } from '../bindings/github.com/Doupq/WebCollector'
 import type {
@@ -18,6 +18,8 @@ const taskID = ref('')
 const taskStatus = ref<TaskStatus>('idle')
 const taskError = ref('')
 const result = ref<CollectionResponse | null>(null)
+const taskHistory = ref<CollectionTaskInfo[]>([])
+const historyError = ref('')
 const pageDiagnostics = ref<PageDiagnostics | null>(null)
 const isCancelling = ref(false)
 const pageFetchDone = ref(false)
@@ -25,6 +27,7 @@ const pageParseDone = ref(false)
 const downloadProgress = ref({ total: 0, completed: 0, succeeded: 0, failed: 0, canceled: 0, skipped: 0 })
 const resourceEvents = ref<Record<string, { type: string; url: string; status: string }>>({})
 const latestMessage = ref('等待开始采集')
+let stopProgressListener: (() => void) | undefined
 
 const isBusy = computed(() => taskStatus.value === 'queued' || taskStatus.value === 'running')
 const downloadStageDone = computed(() =>
@@ -103,6 +106,75 @@ async function refreshTask(id = taskID.value) {
   applyTaskInfo(info)
 }
 
+async function loadTaskHistory() {
+  try {
+    taskHistory.value = (await CollectionService.ListCollectionTasks()) ?? []
+    historyError.value = ''
+  } catch (error) {
+    historyError.value = error instanceof Error ? error.message : String(error)
+  }
+}
+
+function showHistoryTask(info: CollectionTaskInfo) {
+  taskID.value = info.id
+  applyTaskInfo(info)
+  pageFetchDone.value = Boolean(info.result || info.pageDiagnostics)
+  pageParseDone.value = Boolean(info.result)
+  if (info.result) {
+    const downloads = info.result.downloads
+    downloadProgress.value = {
+      total: downloads.total,
+      completed: downloads.succeeded + downloads.failed + downloads.canceled + downloads.skipped,
+      succeeded: downloads.succeeded,
+      failed: downloads.failed,
+      canceled: downloads.canceled,
+      skipped: downloads.skipped,
+    }
+  } else {
+    downloadProgress.value = { total: 0, completed: 0, succeeded: 0, failed: 0, canceled: 0, skipped: 0 }
+  }
+  latestMessage.value = '已载入历史任务'
+}
+
+function taskStatusText(status: string) {
+  return ({ queued: '等待执行', running: '正在采集', completed: '已完成', failed: '失败', canceled: '已取消' } as Record<string, string>)[status] || status
+}
+
+function formatTaskDate(value: string) {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
+}
+
+async function retryHistoryTask(info: CollectionTaskInfo) {
+  pageURL.value = info.url
+  await startCollection()
+}
+
+async function deleteHistoryTask(id: string) {
+  try {
+    await CollectionService.DeleteCollectionTask(id)
+    if (taskID.value === id) {
+      taskID.value = ''
+      taskStatus.value = 'idle'
+      result.value = null
+      pageDiagnostics.value = null
+    }
+    await loadTaskHistory()
+  } catch (error) {
+    historyError.value = error instanceof Error ? error.message : String(error)
+  }
+}
+
+async function clearTaskHistory() {
+  try {
+    await CollectionService.ClearCollectionHistory()
+    await loadTaskHistory()
+  } catch (error) {
+    historyError.value = error instanceof Error ? error.message : String(error)
+  }
+}
+
 function handleProgress(event: CollectionProgressEvent) {
   if (!event || event.taskId !== taskID.value) return
   if (event.message) latestMessage.value = event.message
@@ -130,7 +202,7 @@ function handleProgress(event: CollectionProgressEvent) {
 
   if (event.taskStatus) {
     taskStatus.value = event.taskStatus as TaskStatus
-    if (['completed', 'failed', 'canceled'].includes(event.taskStatus)) void refreshTask()
+    if (['completed', 'failed', 'canceled'].includes(event.taskStatus)) void refreshTask().then(loadTaskHistory)
   }
 }
 
@@ -158,6 +230,7 @@ async function startCollection() {
     applyTaskInfo(info)
     // Reconcile once the task ID is known in case the worker finished quickly.
     await refreshTask(info.id)
+    await loadTaskHistory()
   } catch (error) {
     taskStatus.value = 'failed'
     taskError.value = error instanceof Error ? error.message : String(error)
@@ -186,13 +259,18 @@ async function openPath(path: string) {
 }
 
 onMounted(async () => {
-  Events.On('collection:progress', (event: { data: CollectionProgressEvent }) => handleProgress(event.data))
+  stopProgressListener = Events.On('collection:progress', (event: { data: CollectionProgressEvent }) => handleProgress(event.data))
+  await loadTaskHistory()
   try {
     defaultOutputRoot.value = await CollectionService.GetDefaultOutputDir()
     outputRoot.value = defaultOutputRoot.value
   } catch (error) {
     taskError.value = error instanceof Error ? error.message : String(error)
   }
+})
+
+onUnmounted(() => {
+  stopProgressListener?.()
 })
 </script>
 
@@ -299,6 +377,24 @@ onMounted(async () => {
           <p v-if="pageDiagnostics.error" class="diagnostics-error">{{ pageDiagnostics.error }}</p>
         </section>
         <div v-if="isCancelling" class="notice-message">正在等待后端停止当前下载任务…</div>
+      </section>
+
+      <section class="panel history-panel">
+        <div class="section-heading">
+          <div><h2>采集历史</h2><p>历史记录保存在本机，重启应用后仍可查看</p></div>
+          <button v-if="taskHistory.length" class="text-button" type="button" @click="clearTaskHistory">清空历史</button>
+        </div>
+        <p v-if="historyError" class="error-message">{{ historyError }}</p>
+        <div v-if="!taskHistory.length" class="history-empty">暂无采集历史</div>
+        <div v-for="item in taskHistory" :key="item.id" class="history-row">
+          <button class="history-main" type="button" @click="showHistoryTask(item)">
+            <span class="history-status" :class="'history-' + item.status">{{ taskStatusText(item.status) }}</span>
+            <span class="history-url">{{ item.result?.page.title || item.url }}</span>
+            <span class="history-date">{{ formatTaskDate(item.createdAt) }}</span>
+          </button>
+          <button v-if="item.status === 'failed' || item.status === 'canceled'" class="history-retry" type="button" @click="retryHistoryTask(item)">重试</button>
+          <button class="history-delete" type="button" :disabled="item.status === 'queued' || item.status === 'running'" @click="deleteHistoryTask(item.id)">删除</button>
+        </div>
       </section>
 
       <section v-if="result" class="panel result-panel">

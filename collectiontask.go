@@ -24,14 +24,14 @@ const (
 
 // CollectionTaskInfo is a snapshot of an asynchronous collection task.
 type CollectionTaskInfo struct {
-	ID         string               `json:"id"`
-	URL        string               `json:"url"`
-	Status     CollectionTaskStatus `json:"status"`
-	CreatedAt  time.Time            `json:"createdAt"`
-	StartedAt  time.Time            `json:"startedAt"`
-	FinishedAt time.Time            `json:"finishedAt"`
-	Result     *CollectionResponse  `json:"result,omitempty"`
-	Error      string               `json:"error,omitempty"`
+	ID              string                     `json:"id"`
+	URL             string                     `json:"url"`
+	Status          CollectionTaskStatus       `json:"status"`
+	CreatedAt       time.Time                  `json:"createdAt"`
+	StartedAt       time.Time                  `json:"startedAt"`
+	FinishedAt      time.Time                  `json:"finishedAt"`
+	Result          *CollectionResponse        `json:"result,omitempty"`
+	Error           string                     `json:"error,omitempty"`
 	PageDiagnostics *collector.PageDiagnostics `json:"pageDiagnostics,omitempty"`
 }
 
@@ -71,6 +71,8 @@ func (s *CollectionService) StartCollection(pageURL, outputRoot string) (*Collec
 		s.tasks = make(map[string]*collectionTask)
 	}
 	s.tasks[id] = task
+	s.trimTaskHistoryLocked()
+	_ = s.persistTaskHistoryLocked()
 	info := task.info
 	s.tasksMu.Unlock()
 
@@ -120,6 +122,7 @@ func (s *CollectionService) runCollectionTask(parentCtx context.Context, task *c
 	s.tasksMu.Lock()
 	task.info.Status = CollectionTaskRunning
 	task.info.StartedAt = time.Now()
+	_ = s.persistTaskHistoryLocked()
 	info := task.info
 	pageURL := task.info.URL
 	s.tasksMu.Unlock()
@@ -154,6 +157,7 @@ func (s *CollectionService) runCollectionTask(parentCtx context.Context, task *c
 	task.info.FinishedAt = time.Now()
 	info = task.info
 	taskCancel := task.cancel
+	_ = s.persistTaskHistoryLocked()
 	s.tasksMu.Unlock()
 
 	s.emitTaskStatus(info)
