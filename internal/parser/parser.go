@@ -319,8 +319,8 @@ func addAudioAttributeURLs(items *[]string, baseURL, value string) {
 }
 
 var mainContentSelectors = []string{
-	"article", "main", "[role='main']", "#main-content", "#content", "#article", "#article-body",
-	".main-content", ".article-content", ".article-body", ".post-content", ".post-body", ".entry-content", ".markdown-body",
+	"article", "main", "[role='main']", "[itemprop='articleBody']", "[data-testid='article-body']", "#main-content", "#content", "#article", "#article-body",
+	".main-content", ".article-content", ".article-body", ".article__content", ".post-content", ".post-body", ".entry-content", ".markdown-body", ".prose",
 }
 
 var boilerplatePattern = regexp.MustCompile(`(?i)(^|[-_\s])(nav|navbar|navigation|menu|sidebar|side-bar|footer|header|breadcrumb|breadcrumbs|cookie|consent|popup|modal|advert|advertisement|ads|social-share|share-buttons|related-posts|recommendations|comments?)([-_\s]|$)`)
@@ -355,37 +355,43 @@ func selectMainContent(doc *goquery.Document) *goquery.Selection {
 	return doc.Find("body").First()
 }
 
+
 func scoreContentCandidate(candidate *goquery.Selection) int {
 	text := normalizeText(candidate.Text())
-	if text == "" {
-		return -1
-	}
-	score := len([]rune(text))
-	score += candidate.Find("p").Length() * 80
+	textLength := len([]rune(text))
+	if textLength == 0 { return -1 }
+
+	linkLength := len([]rune(normalizeText(candidate.Find("a").Text())))
+	paragraphLength := 0
+	candidate.Find("p").Each(func(_ int, paragraph *goquery.Selection) {
+		paragraphLength += len([]rune(normalizeText(paragraph.Text())))
+	})
+	score := textLength
+	score += candidate.Find("p").Length() * 60
 	score += candidate.Find("h1, h2, h3, h4, h5, h6").Length() * 100
-	score += candidate.Find("li").Length() * 20
-	linkText := normalizeText(candidate.Find("a").Text())
-	if len(text) > 0 && len(linkText) > len(text)/2 {
-		score -= len([]rune(text)) / 2
+	score += candidate.Find("li").Length() * 25
+	score += candidate.Find("pre, table").Length() * 60
+	score += paragraphLength / 4
+
+	if linkLength > 0 {
+		linkRatio := float64(linkLength) / float64(textLength)
+		if linkRatio > 0.25 { score -= int(float64(textLength) * (linkRatio - 0.25)) }
+		if linkRatio > 0.75 { score -= textLength / 2 }
 	}
+
 	tag := goquery.NodeName(candidate)
 	switch tag {
-	case "article":
-		score += 500
-	case "main":
-		score += 450
+	case "article": score += 600
+	case "main": score += 500
 	}
-	if role, _ := candidate.Attr("role"); strings.EqualFold(role, "main") {
-		score += 400
+	if role, _ := candidate.Attr("role"); strings.EqualFold(role, "main") { score += 450 }
+	identity := strings.ToLower(firstNonEmptyAttribute(candidate, "id") + " " + firstNonEmptyAttribute(candidate, "class"))
+	if strings.Contains(identity, "content") || strings.Contains(identity, "article") || strings.Contains(identity, "post-body") {
+		score += 300
 	}
-	if id, _ := candidate.Attr("id"); id != "" {
-		if strings.Contains(strings.ToLower(id), "content") || strings.Contains(strings.ToLower(id), "article") {
-			score += 250
-		}
-	}
+	if textLength < 80 { score -= 150 }
 	return score
 }
-
 
 func extractMainText(doc *goquery.Document) string {
 	root := selectMainContent(doc)
