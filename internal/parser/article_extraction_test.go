@@ -88,7 +88,7 @@ func TestParseHTMLKeepsArticleHeaderAndDoesNotDuplicateBlockquote(t *testing.T) 
 <html><body>
 	<header class="site-header"><p>Site navigation header noise.</p></header>
 	<article>
-		<header class="article-header">
+		<header class="header">
 			<h1>Article title in header</h1>
 			<p>By Example Author</p>
 		</header>
