@@ -205,7 +205,14 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 	result.ImageDetails, result.AudioDetails = extractResourceContexts(doc, pageURL, result.Images, result.Audios)
 
 	// 正文提取前移除脚本、导航、页脚、侧栏及常见非正文区域。
-	doc.Find("script, style, noscript, template, nav, footer, header, aside, button, input, select, textarea, option, svg, canvas, iframe, dialog, form, [role='navigation'], [role='contentinfo'], [role='search'], [aria-hidden='true'], [hidden], .navbar, .navigation, .menu, .sidebar, .footer, .header, .cookie-banner, .modal, .popup, .player-controls, .audio-controls, .share-toolbar").Remove()
+	doc.Find("script, style, noscript, template, nav, aside, button, input, select, textarea, option, svg, canvas, iframe, dialog, form, [role='navigation'], [role='contentinfo'], [role='search'], [aria-hidden='true'], [hidden], .navbar, .navigation, .menu, .sidebar, .footer, .header, .cookie-banner, .modal, .popup, .player-controls, .audio-controls, .share-toolbar").Remove()
+	// Keep semantic headers/footers that belong to an article; they often contain
+	// the article title, author, publication date, or source information.
+	doc.Find("header, footer").Each(func(_ int, s *goquery.Selection) {
+		if !isInsideArticleContent(s) {
+			s.Remove()
+		}
+	})
 	doc.Find("body *").Each(func(_ int, s *goquery.Selection) {
 		if isBoilerplateElement(s) {
 			s.Remove()
@@ -329,12 +336,19 @@ func isBoilerplateElement(s *goquery.Selection) bool {
 	if _, hidden := s.Attr("hidden"); hidden {
 		return true
 	}
+	if (goquery.NodeName(s) == "header" || goquery.NodeName(s) == "footer") && isInsideArticleContent(s) {
+		return false
+	}
 	for _, attr := range []string{"id", "class"} {
 		if value, exists := s.Attr(attr); exists && boilerplatePattern.MatchString(value) {
 			return true
 		}
 	}
 	return false
+}
+
+func isInsideArticleContent(s *goquery.Selection) bool {
+	return s.Parents().Filter("article, [itemprop='articleBody'], [data-testid='article-body'], .article-content, .article-body, .article__content, .post-content, .post-body, .entry-content").Length() > 0
 }
 
 func selectMainContent(doc *goquery.Document) *goquery.Selection {
@@ -404,6 +418,9 @@ func extractMainText(doc *goquery.Document) string {
 		tag := goquery.NodeName(node)
 		if tag == "li" && node.Parents().Filter("li").Length() > 0 { return }
 		if tag == "p" && node.Parents().Filter("li").Length() > 0 { return }
+		// A blockquote is emitted as one block; don't emit its nested paragraphs
+		// and headings again as independent article blocks.
+		if tag != "blockquote" && node.Parents().Filter("blockquote").Length() > 0 { return }
 		if tag != "table" && node.Parents().Filter("table").Length() > 0 { return }
 
 		var block string
