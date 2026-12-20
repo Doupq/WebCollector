@@ -248,7 +248,6 @@ var audioAttributes = []string{
 var genericAudioResourceAttributes = []string{
 	"data-src", "data-original", "data-lazy-src", "data-url",
 }
-
 var audioURLPattern = regexp.MustCompile(`(?i)(?:https?:)?//[^"'\s<>,]*?\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)(?:\?[^"'\s<>,]*)?|(?:\.\.?/|/)?[^"'\s<>,]*?\.(?:mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac)(?:\?[^"'\s<>,]*)?`)
 var audioConfigURLPattern = regexp.MustCompile(`(?i)["']?(?:audio(?:url|src|file|source)?|mp3|sound(?:url|src)?|track(?:url|src)?|stream(?:url|src)?|player(?:url|src))["']?\s*[:=]\s*["']([^"'<>\s]+)["']`)
 
@@ -348,7 +347,9 @@ func isBoilerplateElement(s *goquery.Selection) bool {
 }
 
 func isInsideArticleContent(s *goquery.Selection) bool {
-	return s.Parents().Filter("article, [itemprop='articleBody'], [data-testid='article-body'], .article-content, .article-body, .article__content, .post-content, .post-body, .entry-content").Length() > 0
+	// Keep this list aligned with mainContentSelectors so semantic headers and
+	// footers inside any recognized article container survive boilerplate cleanup.
+	return s.Parents().Filter(strings.Join(mainContentSelectors, ", ")).Length() > 0
 }
 
 func selectMainContent(doc *goquery.Document) *goquery.Selection {
@@ -497,8 +498,7 @@ func renderCodeBlock(pre *goquery.Selection) string {
 		for _, token := range strings.Fields(className) {
 			if strings.HasPrefix(token, "language-") {
 				language = strings.TrimPrefix(token, "language-")
-				break
-			}
+				break			}
 		}
 	}
 	return "~~~" + language + "\n" + content + "\n~~~"
@@ -747,8 +747,7 @@ func resolveURL(baseURL, rawURL string) string {
 }
 
 func appendUnique(items []string, value string) []string {
-	for _, item := range items {
-		if item == value {
+	for _, item := range items {		if item == value {
 			return items
 		}
 	}
@@ -997,8 +996,7 @@ func resourceContextFromNode(node *goquery.Selection, kind string) ResourceConte
 
 func firstNonEmptyAttribute(node *goquery.Selection, attrs ...string) string {
 	for _, attr := range attrs {
-		if value, exists := node.Attr(attr); exists {
-			if value = strings.TrimSpace(value); value != "" {
+		if value, exists := node.Attr(attr); exists {			if value = strings.TrimSpace(value); value != "" {
 				return value
 			}
 		}
@@ -1246,7 +1244,6 @@ func imageURLsFromCSS(css, baseURL string) []string {
 	}
 	return urls
 }
-
 
 func walkStructuredResourceContext(value any, inheritedKind, baseURL string, images, audios map[string]*ResourceContext) {
 	switch item := value.(type) {
