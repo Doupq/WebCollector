@@ -82,3 +82,35 @@ func TestParseHTMLKeepsImageAndAudioExtractionWithArticleCleanup(t *testing.T) {
 		t.Fatalf("player controls leaked into article text: %s", result.Text)
 	}
 }
+
+func TestParseHTMLKeepsArticleHeaderAndDoesNotDuplicateBlockquote(t *testing.T) {
+	html := `
+<html><body>
+	<header class="site-header"><p>Site navigation header noise.</p></header>
+	<article>
+		<header class="article-header">
+			<h1>Article title in header</h1>
+			<p>By Example Author</p>
+		</header>
+		<p>Opening paragraph.</p>
+		<blockquote><p>A quoted paragraph that should appear once.</p></blockquote>
+	</article>
+	<footer class="site-footer"><p>Site footer noise.</p></footer>
+</body></html>
+`
+	result, err := ParseHTML(html, "https://example.com/article")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	for _, expected := range []string{"# Article title in header", "By Example Author", "> A quoted paragraph that should appear once."} {
+		if !strings.Contains(result.Text, expected) {
+			t.Errorf("article text does not contain %q: %s", expected, result.Text)
+		}
+	}
+	if strings.Contains(result.Text, "Site navigation header noise") || strings.Contains(result.Text, "Site footer noise") {
+		t.Errorf("site header/footer leaked into article text: %s", result.Text)
+	}
+	if got := strings.Count(result.Text, "A quoted paragraph that should appear once."); got != 1 {
+		t.Errorf("blockquote text appeared %d times, want 1: %s", got, result.Text)
+	}
+}
