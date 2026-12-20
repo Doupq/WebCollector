@@ -347,9 +347,10 @@ func isBoilerplateElement(s *goquery.Selection) bool {
 }
 
 func isInsideArticleContent(s *goquery.Selection) bool {
-	// Keep this list aligned with mainContentSelectors so semantic headers and
-	// footers inside any recognized article container survive boilerplate cleanup.
-	return s.Parents().Filter(strings.Join(mainContentSelectors, ", ")).Length() > 0
+	// A generic <main> region may contain site-level footer content. Preserve
+	// semantic headers and footers only inside article-specific containers.
+	const articleContainerSelectors = "article, [itemprop='articleBody'], [data-testid='article-body'], #main-content, #content, #article, #article-body, .main-content, .article-content, .article-body, .article__content, .post-content, .post-body, .entry-content, .markdown-body, .prose"
+	return s.Parents().Filter(articleContainerSelectors).Length() > 0
 }
 
 func selectMainContent(doc *goquery.Document) *goquery.Selection {
