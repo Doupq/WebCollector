@@ -114,3 +114,65 @@ func TestParseHTMLKeepsArticleHeaderAndDoesNotDuplicateBlockquote(t *testing.T) 
 		t.Errorf("blockquote text appeared %d times, want 1: %s", got, result.Text)
 	}
 }
+
+
+func TestParseHTMLRecognizesGenericArticleContainers(t *testing.T) {
+	tests := []struct {
+		name string
+		html string
+		want string
+	}{
+		{
+			name: "post body class",
+			html: `<html><body>
+<header><p>Global header noise.</p></header>
+<div class="post-body">
+  <header class="article-header"><h1>Post body title</h1></header>
+  <p>The main article paragraph in a generic container.</p>
+  <h2>Details</h2><p>Additional article details.</p>
+</div>
+<aside><p>Sidebar recommendations noise.</p></aside>
+<footer><p>Global footer noise.</p></footer>
+</body></html>`,
+			want: "# Post body title",
+		},
+		{
+			name: "prose class",
+			html: `<html><body>
+<div class="prose">
+  <h1>Documentation title</h1>
+  <p>Documentation content in a prose container.</p>
+  <ol><li>First step</li><li>Second step</li></ol>
+</div>
+</body></html>`,
+			want: "# Documentation title",
+		},
+		{
+			name: "articleBody itemprop",
+			html: `<html><body>
+<div itemprop="articleBody">
+  <h1>Structured data article</h1>
+  <p>Content marked with articleBody itemprop.</p>
+</div>
+</body></html>`,
+			want: "# Structured data article",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := ParseHTML(tt.html, "https://example.com/page")
+			if err != nil {
+				t.Fatalf("ParseHTML() error = %v", err)
+			}
+			if !strings.Contains(result.Text, tt.want) {
+				t.Errorf("article text does not contain %q: %s", tt.want, result.Text)
+			}
+			if strings.Contains(result.Text, "Global header noise") ||
+				strings.Contains(result.Text, "Sidebar recommendations noise") ||
+				strings.Contains(result.Text, "Global footer noise") {
+				t.Errorf("boilerplate leaked into article text: %s", result.Text)
+			}
+		})
+	}
+}
