@@ -157,6 +157,32 @@ func TestParseHTMLRecognizesGenericArticleContainers(t *testing.T) {
 </body></html>`,
 			want: "# Structured data article",
 		},
+		{
+			name: "prose class preserves article header and footer",
+			html: `<html><body>
+<header><p>Global header noise.</p></header>
+<div class="prose">
+  <header class="header"><h1>Prose article title</h1><p>By Prose Author</p></header>
+  <p>Prose article body content.</p>
+  <footer class="footer"><p>Updated by Prose Editor.</p></footer>
+</div>
+<footer><p>Global footer noise.</p></footer>
+</body></html>`,
+			want: "# Prose article title",
+		},
+		{
+			name: "markdown body preserves article header and footer",
+			html: `<html><body>
+<header><p>Global header noise.</p></header>
+<div class="markdown-body">
+  <header class="header"><h1>Markdown article title</h1><p>By Markdown Author</p></header>
+  <p>Markdown article body content.</p>
+  <footer class="footer"><p>Updated by Markdown Editor.</p></footer>
+</div>
+<footer><p>Global footer noise.</p></footer>
+</body></html>`,
+			want: "# Markdown article title",
+		},
 	}
 
 	for _, tt := range tests {
@@ -167,6 +193,16 @@ func TestParseHTMLRecognizesGenericArticleContainers(t *testing.T) {
 			}
 			if !strings.Contains(result.Text, tt.want) {
 				t.Errorf("article text does not contain %q: %s", tt.want, result.Text)
+			}
+			if strings.Contains(tt.name, "preserves article header and footer") {
+				for _, expected := range []string{"By Prose Author", "Updated by Prose Editor."} {
+					if strings.Contains(tt.name, "markdown body") {
+						expected = strings.ReplaceAll(expected, "Prose", "Markdown")
+					}
+					if !strings.Contains(result.Text, expected) {
+						t.Errorf("article header/footer text does not contain %q: %s", expected, result.Text)
+					}
+				}
 			}
 			if strings.Contains(result.Text, "Global header noise") ||
 				strings.Contains(result.Text, "Sidebar recommendations noise") ||
