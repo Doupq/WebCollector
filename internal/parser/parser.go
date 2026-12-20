@@ -205,7 +205,7 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 	result.ImageDetails, result.AudioDetails = extractResourceContexts(doc, pageURL, result.Images, result.Audios)
 
 	// 正文提取前移除脚本、导航、页脚、侧栏及常见非正文区域。
-	doc.Find("script, style, noscript, template, nav, aside, button, input, select, textarea, option, svg, canvas, iframe, dialog, form, [role='navigation'], [role='contentinfo'], [role='search'], [aria-hidden='true'], [hidden], .navbar, .navigation, .menu, .sidebar, .footer, .header, .cookie-banner, .modal, .popup, .player-controls, .audio-controls, .share-toolbar").Remove()
+	doc.Find("script, style, noscript, template, nav, aside, button, input, select, textarea, option, svg, canvas, iframe, dialog, form, [role='navigation'], [role='contentinfo'], [role='search'], [aria-hidden='true'], [hidden], .navbar, .navigation, .menu, .sidebar, .cookie-banner, .modal, .popup, .player-controls, .audio-controls, .share-toolbar").Remove()
 	// Keep semantic headers/footers that belong to an article; they often contain
 	// the article title, author, publication date, or source information.
 	doc.Find("header, footer").Each(func(_ int, s *goquery.Selection) {
