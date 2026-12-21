@@ -412,3 +412,35 @@ func TestParseHTMLRemovesInlineHiddenContent(t *testing.T) {
 	}
 }
 
+
+
+func TestParseHTMLPreservesMergedAndMultiLevelTableCells(t *testing.T) {
+	html := `<html><body><article>
+<h1>Table example</h1>
+<table>
+  <thead>
+    <tr><th rowspan="2">Region</th><th colspan="2">Sales</th></tr>
+    <tr><th>Online</th><th>Store</th></tr>
+  </thead>
+  <tbody>
+    <tr><td rowspan="2">North</td><td>120</td><td>80</td></tr>
+    <tr><td>150</td><td>90</td></tr>
+  </tbody>
+</table>
+</article></body></html>`
+	result, err := ParseHTML(html, "https://example.com/table")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	for _, expected := range []string{
+		"| Region | Sales |  |",
+		"| --- | --- | --- |",
+		"|  | Online | Store |",
+		"| North | 120 | 80 |",
+		"|  | 150 | 90 |",
+	} {
+		if !strings.Contains(result.Text, expected) {
+			t.Errorf("article table does not preserve merged-cell layout %q:\\n%s", expected, result.Text)
+		}
+	}
+}
