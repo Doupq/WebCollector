@@ -81,6 +81,8 @@ func NewCollectionService() *CollectionService {
 	return service
 }
 
+var errStagingCleanupFailed = errors.New("collection staging cleanup failed")
+
 const (
 	collectionTempDirectoryName = ".webcollector-temp"
 	collectionStagingMaxAge     = 24 * time.Hour
@@ -195,7 +197,7 @@ func (s *CollectionService) collectContext(ctx context.Context, pageURL, outputR
 	cleanup := func() error { return os.RemoveAll(stagingDir) }
 	failAndCleanup := func(cause error) error {
 		if cleanupErr := cleanup(); cleanupErr != nil {
-			return fmt.Errorf("%w; cleanup partial output %q: %v", cause, stagingDir, cleanupErr)
+			return fmt.Errorf("%w: %w; cleanup partial output %q: %v", errStagingCleanupFailed, cause, stagingDir, cleanupErr)
 		}
 		return cause
 	}
