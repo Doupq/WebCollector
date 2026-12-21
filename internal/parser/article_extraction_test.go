@@ -752,3 +752,22 @@ func TestParseHTMLPreservesOrderedListValueAndReversedNumbering(t *testing.T) {
 		}
 	}
 }
+
+
+func TestParseHTMLUsesSafeFenceForCodeContainingTildeMarkers(t *testing.T) {
+	html := `<html><body><article>
+<h1>Shell example</h1>
+<pre><code class="language-text">before
+~~~
+~~~~
+after</code></pre>
+</article></body></html>`
+	result, err := ParseHTML(html, "https://example.com/code-fence")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	expected := "~~~~~text\nbefore\n~~~\n~~~~\nafter\n~~~~~"
+	if !strings.Contains(result.Text, expected) {
+		t.Errorf("code fence does not safely contain tilde markers:\\n%s", result.Text)
+	}
+}
