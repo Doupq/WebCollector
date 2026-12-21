@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/Doupq/WebCollector/internal/fetcher"
-	"github.com/Doupq/WebCollector/internal/parser"
 	"github.com/Doupq/WebCollector/internal/netguard"
+	"github.com/Doupq/WebCollector/internal/parser"
 )
 
 const (
@@ -25,10 +25,10 @@ const (
 )
 
 var (
-	ErrInvalidPageURL = errors.New("invalid page URL")
-	ErrPageTooLarge   = errors.New("page exceeds maximum response size")
-	ErrTooManyRedirects = errors.New("page exceeded the redirect limit")
-	ErrUnsafeOutputPath = errors.New("resource directory resolves outside the collection directory")
+	ErrInvalidPageURL    = errors.New("invalid page URL")
+	ErrPageTooLarge      = errors.New("page exceeds maximum response size")
+	ErrTooManyRedirects  = errors.New("page exceeded the redirect limit")
+	ErrUnsafeOutputPath  = errors.New("resource directory resolves outside the collection directory")
 )
 
 // ProgressEvent describes a collection pipeline milestone or resource result.
