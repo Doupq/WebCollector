@@ -330,3 +330,40 @@ func TestBatchDownloadRetriesInvalidResourceContent(t *testing.T) {
 		t.Fatalf("validated audio file was not saved: %v", err)
 	}
 }
+
+
+func TestBatchContentDeduplicationKeepsEarliestInputResource(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/first.png" {
+			time.Sleep(60 * time.Millisecond)
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nidentical-image-content"))
+	}))
+	defer server.Close()
+
+	imageDir := t.TempDir()
+	result := NewBatchDownloader(New(Config{}), BatchConfig{
+		Concurrency: 2, Retries: -1,
+	}).Download(context.Background(), []Resource{
+		{URL: server.URL + "/first.png", Type: ResourceImage},
+		{URL: server.URL + "/second.png", Type: ResourceImage},
+	}, imageDir, t.TempDir())
+
+	if result.Succeeded != 1 || result.Skipped != 1 || result.Failed != 0 {
+		t.Fatalf("unexpected deduplication summary: %+v", result)
+	}
+	if result.Items[0].Status != BatchSucceeded || result.Items[0].Download == nil {
+		t.Fatalf("earliest input resource should remain canonical: %+v", result.Items[0])
+	}
+	if result.Items[1].Status != BatchSkipped || result.Items[1].DuplicateOf == nil || *result.Items[1].DuplicateOf != 0 {
+		t.Fatalf("later identical resource should refer to input index 0: %+v", result.Items[1])
+	}
+	entries, err := os.ReadDir(imageDir)
+	if err != nil {
+		t.Fatalf("read image directory: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("expected one canonical image file, found %d", len(entries))
+	}
+}
