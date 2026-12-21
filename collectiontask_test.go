@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/Doupq/WebCollector/internal/collector"
-	"github.com/Doupq/WebCollector/internal/fetcher"
 	"github.com/Doupq/WebCollector/internal/exporter"
+	"github.com/Doupq/WebCollector/internal/fetcher"
 )
 
 func newTaskTestService() *CollectionService {
