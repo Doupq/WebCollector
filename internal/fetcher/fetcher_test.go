@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestDownloadSuccessAndCollision(t *testing.T) {
@@ -394,3 +395,18 @@ func TestReconcileFileExtension(t *testing.T) {
 		}
 	}
 }
+
+func TestSanitizeFileNameLimitsLengthAndPreservesExtension(t *testing.T) {
+	longASCII := strings.Repeat("a", 500) + ".jpg"
+	got := sanitizeFileName(longASCII)
+	if len(got) > 180 || filepath.Ext(got) != ".jpg" {
+		t.Fatalf("long filename was not safely limited: bytes=%d name=%q", len(got), got)
+	}
+
+	longUnicode := strings.Repeat("日", 100) + ".png"
+	got = sanitizeFileName(longUnicode)
+	if len(got) > 180 || filepath.Ext(got) != ".png" || !utf8.ValidString(got) {
+		t.Fatalf("Unicode filename was truncated unsafely: bytes=%d name=%q", len(got), got)
+	}
+}
+
