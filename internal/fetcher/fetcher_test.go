@@ -1,6 +1,7 @@
 package fetcher
 
 import (
+	"errors"
 	"context"
 	"crypto/sha256"
 	"fmt"
