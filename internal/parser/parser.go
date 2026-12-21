@@ -333,6 +333,12 @@ var hiddenStylePattern = regexp.MustCompile(`(?i)(?:^|;)\s*(?:display\s*:\s*none
 
 var boilerplatePattern = regexp.MustCompile(`(?i)(^|[-_\s])(nav|navbar|navigation|menu|sidebar|side-bar|footer|header|breadcrumb|breadcrumbs|cookie|consent|popup|modal|ad|ads|ad-slot|ad-unit|advert|advertisement|promo|promotion|sponsor|sponsored|newsletter|subscribe|subscription|paywall|metered|membership|social-share|share-buttons|related|related-posts|related-articles?|related-stories?|popular-posts?|trending|most-read|latest-posts?|more-stories|recommend|recommended|recommendations?|comments?|disqus|outbrain|taboola)([-_\s]|$)`)
 
+func elementIdentity(s *goquery.Selection) string {
+	id, _ := s.Attr("id")
+	className, _ := s.Attr("class")
+	return strings.ToLower(strings.TrimSpace(id + " " + className))
+}
+
 func isBoilerplateElement(s *goquery.Selection) bool {
 	if _, hidden := s.Attr("hidden"); hidden {
 		return true
@@ -359,7 +365,7 @@ func isBoilerplateElement(s *goquery.Selection) bool {
 	// Publishers often use ordinary divs for article metadata instead of
 	// semantic <header>/<footer> elements. Preserve these article-scoped blocks
 	// before applying the broad site-header/site-footer boilerplate pattern.
-	identity := strings.ToLower(firstNonEmptyAttribute(s, "id") + " " + firstNonEmptyAttribute(s, "class"))
+	identity := elementIdentity(s)
 	if isInsideArticleContent(s) && articleMetadataPattern.MatchString(identity) {
 		return false
 	}
@@ -374,7 +380,7 @@ func isBoilerplateElement(s *goquery.Selection) bool {
 	return false
 }
 
-var articleMetadataPattern = regexp.MustCompile(`(?i)(^|[-_\s])(article|post|story|entry)[-_](header|footer)([-_\s]|$)`)
+var articleMetadataPattern = regexp.MustCompile(`(?i)(^|[-_\s])(article|post|story|entry)[-_]?(header|footer)([-_\s]|$)`)
 
 func isInsideArticleContent(s *goquery.Selection) bool {
 	// A generic <main> region may contain site-level footer content. Preserve
@@ -444,7 +450,7 @@ func scoreContentCandidate(candidate *goquery.Selection) int {
 	if testID, _ := candidate.Attr("data-testid"); strings.EqualFold(testID, "article-body") {
 		score += 1800
 	}
-	identity := strings.ToLower(firstNonEmptyAttribute(candidate, "id") + " " + firstNonEmptyAttribute(candidate, "class"))
+	identity := elementIdentity(candidate)
 	switch {
 	case strings.Contains(identity, "article"),
 		strings.Contains(identity, "post-body"),
