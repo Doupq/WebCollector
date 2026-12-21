@@ -158,33 +158,47 @@ func (s *CollectionService) collectContext(ctx context.Context, pageURL, outputR
 		return nil, err
 	}
 
-	collectionDir, err := os.MkdirTemp(outputRoot, collectionFolderPrefix(pageURL)+"-*")
+	stagingDir, err := os.MkdirTemp(outputRoot, collectionFolderPrefix(pageURL)+"-*.partial")
 	if err != nil {
-		return nil, fmt.Errorf("create collection directory: %w", err)
+		return nil, fmt.Errorf("create collection staging directory: %w", err)
 	}
-	cleanup := func() { _ = os.RemoveAll(collectionDir) }
+	cleanup := func() error { return os.RemoveAll(stagingDir) }
+	failAndCleanup := func(cause error) error {
+		if cleanupErr := cleanup(); cleanupErr != nil {
+			return fmt.Errorf("%w; cleanup partial output %q: %v", cause, stagingDir, cleanupErr)
+		}
+		return cause
+	}
 
 	result, err := s.collector.CollectWithProgress(ctx, collector.CollectRequest{
 		URL:       pageURL,
-		OutputDir: collectionDir,
+		OutputDir: stagingDir,
 	}, func(progress collector.ProgressEvent) {
 		s.emitProgress(ctx, pageURL, progress)
 	})
 	if err != nil {
-		cleanup()
-		return nil, err
+		return nil, failAndCleanup(err)
 	}
 	if err := ctx.Err(); err != nil {
-		cleanup()
-		return nil, err
+		return nil, failAndCleanup(err)
 	}
 	if err := s.saveBundle(result); err != nil {
-		cleanup()
-		return nil, fmt.Errorf("save collection bundle: %w", err)
+		return nil, failAndCleanup(fmt.Errorf("save collection bundle: %w", err))
 	}
 	if err := ctx.Err(); err != nil {
-		cleanup()
-		return nil, err
+		return nil, failAndCleanup(err)
+	}
+
+	// Publish the fully populated directory with one same-volume rename. Until
+	// this succeeds, the output is visibly marked as partial.
+	collectionDir := strings.TrimSuffix(stagingDir, ".partial")
+	if _, err := os.Lstat(collectionDir); err == nil {
+		return nil, failAndCleanup(fmt.Errorf("publish collection directory: %w", os.ErrExist))
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, failAndCleanup(fmt.Errorf("check collection destination: %w", err))
+	}
+	if err := os.Rename(stagingDir, collectionDir); err != nil {
+		return nil, failAndCleanup(fmt.Errorf("publish collection directory: %w", err))
 	}
 
 	response := &CollectionResponse{
