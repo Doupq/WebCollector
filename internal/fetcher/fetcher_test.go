@@ -421,6 +421,26 @@ func TestSanitizeFileNameLimitsLengthAndPreservesExtension(t *testing.T) {
 	}
 }
 
+func TestSaveWithoutOverwriteKeepsCollisionSuffixWithinFilenameLimit(t *testing.T) {
+	dir := t.TempDir()
+	fileName := strings.Repeat("a", 176) + ".png"
+	if err := os.WriteFile(filepath.Join(dir, fileName), []byte("existing"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tempPath := filepath.Join(t.TempDir(), "download.part")
+	if err := os.WriteFile(tempPath, []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	savedPath, err := saveWithoutOverwrite(tempPath, dir, fileName)
+	if err != nil {
+		t.Fatalf("saveWithoutOverwrite() error = %v", err)
+	}
+	if got := filepath.Base(savedPath); len(got) > 180 || filepath.Ext(got) != ".png" {
+		t.Fatalf("collision filename exceeded limit or lost extension: %d bytes, %q", len(got), got)
+	}
+}
+
 func TestSecureDownloaderRejectsPrivateAndMetadataAddresses(t *testing.T) {
 	for _, rawURL := range []string{
 		"http://127.0.0.1/private",
