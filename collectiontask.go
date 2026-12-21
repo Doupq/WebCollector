@@ -71,10 +71,14 @@ func (s *CollectionService) StartCollection(pageURL, outputRoot string) (*Collec
 	if s.tasks == nil {
 		s.tasks = make(map[string]*collectionTask)
 	}
+	previousTasks := make(map[string]*collectionTask, len(s.tasks))
+	for existingID, existingTask := range s.tasks {
+		previousTasks[existingID] = existingTask
+	}
 	s.tasks[id] = task
 	s.trimTaskHistoryLocked()
 	if err := s.persistTaskHistoryLocked(); err != nil {
-		delete(s.tasks, id)
+		s.tasks = previousTasks
 		s.tasksMu.Unlock()
 		cancel()
 		return nil, fmt.Errorf("save initial collection history: %w", err)
