@@ -72,3 +72,54 @@ func TestCheckResourceQualityRejectsPathOutsideOutput(t *testing.T) {
 		t.Fatalf("expected outside-output warning, got %+v", report)
 	}
 }
+
+func TestCheckResourceQualityRejectsSymlinkOutsideOutput(t *testing.T) {
+	root := t.TempDir()
+	outsideDir := t.TempDir()
+	outside := filepath.Join(outsideDir, "outside.png")
+	data := []byte("outside-resource")
+	if err := os.WriteFile(outside, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "images", "linked.png")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skipf("symbolic links are unavailable in this environment: %v", err)
+	}
+
+	report := CheckResourceQuality(root, &fetcher.BatchResult{Items: []fetcher.BatchItemResult{{
+		Resource: fetcher.Resource{URL: "https://example.com/linked.png", Type: fetcher.ResourceImage},
+		Status: BatchSucceeded, Download: qualityDownload(link, data),
+	}}})
+	if report.Status != "warning" || report.Warnings != 1 || len(report.Issues) != 1 ||
+		report.Issues[0].Kind != "outside_output_dir" {
+		t.Fatalf("expected outside-output warning for symlink target, got %+v", report)
+	}
+}
+
+func TestCheckResourceQualityAllowsSymlinkInsideOutput(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "images", "actual.png")
+	data := []byte("inside-resource")
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "images", "linked.png")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symbolic links are unavailable in this environment: %v", err)
+	}
+
+	report := CheckResourceQuality(root, &fetcher.BatchResult{Items: []fetcher.BatchItemResult{{
+		Resource: fetcher.Resource{URL: "https://example.com/linked.png", Type: fetcher.ResourceImage},
+		Status: fetcher.BatchSucceeded, Download: qualityDownload(link, data),
+	}}})
+	if report.Status != "passed" || report.Passed != 1 || report.Warnings != 0 {
+		t.Fatalf("expected in-bundle symlink to pass, got %+v", report)
+	}
+}
+
