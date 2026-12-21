@@ -63,7 +63,13 @@ type CollectionService struct {
 
 // NewCollectionService creates the desktop collection service with default settings.
 func NewCollectionService() *CollectionService {
-	return newCollectionService(collector.Config{})
+	service := newCollectionService(collector.Config{})
+	if outputRoot, err := service.GetDefaultOutputDir(); err == nil {
+		if err := cleanupStaleStagingDirectories(outputRoot, time.Now(), collectionStagingMaxAge); err != nil {
+			log.Printf("WebCollector: clean stale staging directories: %v", err)
+		}
+	}
+	return service
 }
 
 const (
@@ -79,11 +85,6 @@ func newCollectionService(config collector.Config) *CollectionService {
 		historyPath: defaultCollectionHistoryPath(),
 	}
 	service.loadTaskHistory()
-	if outputRoot, err := service.GetDefaultOutputDir(); err == nil {
-		if err := cleanupStaleStagingDirectories(outputRoot, time.Now(), collectionStagingMaxAge); err != nil {
-			log.Printf("WebCollector: clean stale staging directories: %v", err)
-		}
-	}
 	return service
 }
 
