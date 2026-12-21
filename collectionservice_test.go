@@ -104,8 +104,12 @@ func TestCollectionServiceCleansStagingDirectoryWhenExportFails(t *testing.T) {
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
-	if len(entries) != 0 {
-		t.Fatalf("failed export left a partial collection directory: %#v", entries)
+	if len(entries) != 1 || entries[0].Name() != collectionTempDirectoryName {
+		t.Fatalf("failed export should leave only the dedicated temporary directory: %#v", entries)
+	}
+	stagingEntries, err := os.ReadDir(filepath.Join(outputRoot, collectionTempDirectoryName))
+	if err != nil || len(stagingEntries) != 0 {
+		t.Fatalf("failed export left staging data: entries=%#v err=%v", stagingEntries, err)
 	}
 }
 
@@ -120,7 +124,7 @@ func TestCollectionServiceDoesNotReplaceConcurrentDestination(t *testing.T) {
 	outputRoot := filepath.Join(t.TempDir(), "exports")
 	var reservedDestination string
 	service.saveBundle = func(result *collector.CollectResult) error {
-		reservedDestination = strings.TrimSuffix(result.OutputDir, ".partial")
+		reservedDestination = filepath.Join(filepath.Dir(filepath.Dir(result.OutputDir)), strings.TrimSuffix(strings.TrimPrefix(filepath.Base(result.OutputDir), "collection-"), ".partial"))
 		if err := os.Mkdir(reservedDestination, 0o700); err != nil {
 			return err
 		}
@@ -139,8 +143,12 @@ func TestCollectionServiceDoesNotReplaceConcurrentDestination(t *testing.T) {
 	if readErr != nil {
 		t.Fatal(readErr)
 	}
-	if len(entries) != 1 || entries[0].Name() != filepath.Base(reservedDestination) {
-		t.Fatalf("failed publication should clean only its staging directory; entries = %#v", entries)
+	if len(entries) != 2 {
+		t.Fatalf("failed publication should preserve the destination and temporary root; entries = %#v", entries)
+	}
+	stagingEntries, readErr := os.ReadDir(filepath.Join(outputRoot, collectionTempDirectoryName))
+	if readErr != nil || len(stagingEntries) != 0 {
+		t.Fatalf("failed publication left staging data: entries=%#v err=%v", stagingEntries, readErr)
 	}
 }
 
@@ -269,4 +277,38 @@ drained:
 			t.Errorf("missing %s", name)
 		}
 	}
+}
+
+func TestCleanupStaleStagingDirectoriesOnlyRemovesOldOwnedDirectories(t *testing.T) {
+	outputRoot := t.TempDir()
+	stagingRoot := filepath.Join(outputRoot, collectionTempDirectoryName)
+	if err := os.MkdirAll(stagingRoot, 0o700); err != nil { t.Fatal(err) }
+	now := time.Now()
+	stale := filepath.Join(stagingRoot, "collection-example.com-old.partial")
+	fresh := filepath.Join(stagingRoot, "collection-example.com-active.partial")
+	unrelated := filepath.Join(stagingRoot, "manual.partial")
+	for _, path := range []string{stale, fresh, unrelated} { if err := os.Mkdir(path, 0o700); err != nil { t.Fatal(err) } }
+	oldTime := now.Add(-48 * time.Hour)
+	if err := os.Chtimes(stale, oldTime, oldTime); err != nil { t.Fatal(err) }
+	if err := cleanupStaleStagingDirectories(outputRoot, now, collectionStagingMaxAge); err != nil { t.Fatalf("cleanupStaleStagingDirectories() error = %v", err) }
+	for path, wantExists := range map[string]bool{stale: false, fresh: true, unrelated: true} {
+		_, err := os.Lstat(path)
+		if wantExists && err != nil { t.Errorf("expected %q to be preserved: %v", path, err) }
+		if !wantExists && !errors.Is(err, os.ErrNotExist) { t.Errorf("expected %q to be removed, stat error = %v", path, err) }
+	}
+}
+
+func TestCollectionServicePublishesOutsideDedicatedTemporaryDirectory(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, "<html><head><title>Temporary area</title></head><body>body</body></html>")
+	}))
+	defer server.Close()
+	outputRoot := filepath.Join(t.TempDir(), "exports")
+	service := newTestCollectionService(collector.Config{})
+	response, err := service.Collect(server.URL, outputRoot)
+	if err != nil { t.Fatalf("Collect() error = %v", err) }
+	if filepath.Dir(response.OutputDir) != outputRoot { t.Fatalf("published collection should be directly under output root, got %q", response.OutputDir) }
+	stagingEntries, err := os.ReadDir(filepath.Join(outputRoot, collectionTempDirectoryName))
+	if err != nil || len(stagingEntries) != 0 { t.Fatalf("temporary area should be empty after publication: entries=%#v err=%v", stagingEntries, err) }
 }
