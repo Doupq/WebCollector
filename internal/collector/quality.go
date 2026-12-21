@@ -39,6 +39,9 @@ func CheckResourceQuality(outputDir string, downloads *fetcher.BatchResult) Qual
 	}
 
 	root, rootErr := filepath.Abs(filepath.Clean(outputDir))
+	if rootErr == nil {
+		root, rootErr = filepath.EvalSymlinks(root)
+	}
 	for _, item := range downloads.Items {
 		if item.Status != fetcher.BatchSucceeded {
 			continue
@@ -82,7 +85,24 @@ func CheckResourceQuality(outputDir string, downloads *fetcher.BatchResult) Qual
 			continue
 		}
 
-		info, err := os.Stat(absolutePath)
+		resolvedPath, err := filepath.EvalSymlinks(absolutePath)
+		if err != nil {
+			if os.IsNotExist(err) {
+				addIssue("missing_file", "下载记录对应的文件不存在", filePath)
+			} else {
+				addIssue("file_access_error", fmt.Sprintf("无法解析资源路径：%v", err), filePath)
+			}
+			continue
+		}
+		resolvedRelative, err := filepath.Rel(root, resolvedPath)
+		if err != nil || resolvedRelative == "." || resolvedRelative == ".." ||
+			strings.HasPrefix(resolvedRelative, ".."+string(filepath.Separator)) ||
+			filepath.IsAbs(resolvedRelative) {
+			addIssue("outside_output_dir", "资源文件通过符号链接指向资料包目录之外", filePath)
+			continue
+		}
+
+		info, err := os.Stat(resolvedPath)
 		if err != nil {
 			if os.IsNotExist(err) {
 				addIssue("missing_file", "下载记录对应的文件不存在", filePath)
@@ -112,7 +132,7 @@ func CheckResourceQuality(outputDir string, downloads *fetcher.BatchResult) Qual
 			continue
 		}
 
-		file, err := os.Open(absolutePath)
+		file, err := os.Open(resolvedPath)
 		if err != nil {
 			addIssue("file_access_error", fmt.Sprintf("无法打开资源文件：%v", err), filePath)
 			continue
