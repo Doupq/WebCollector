@@ -15,6 +15,7 @@ import (
 
 	"github.com/Doupq/WebCollector/internal/fetcher"
 	"github.com/Doupq/WebCollector/internal/parser"
+	"github.com/Doupq/WebCollector/internal/netguard"
 )
 
 const (
@@ -54,6 +55,9 @@ type Config struct {
 	UserAgent    string
 	Download     fetcher.Config
 	Batch        fetcher.BatchConfig
+	// HTTPClient overrides the public-network-only page client. Callers
+	// supplying a custom client are responsible for equivalent SSRF protection.
+	HTTPClient *http.Client
 }
 
 // CollectRequest describes one webpage collection task.
@@ -117,6 +121,7 @@ type Collector struct {
 	maxPageBytes int64
 	userAgent    string
 	batch        *fetcher.BatchDownloader
+	secure       bool
 }
 
 // New creates a collector with safe defaults for page fetching and resource downloads.
@@ -139,11 +144,17 @@ func New(config Config) *Collector {
 		downloadConfig.UserAgent = userAgent
 	}
 
+	pageClient := config.HTTPClient
+	secure := pageClient == nil
+	if pageClient == nil {
+		pageClient = netguard.NewHTTPClient(pageTimeout)
+	}
 	return &Collector{
-		client:       &http.Client{Timeout: pageTimeout},
+		client:       pageClient,
 		maxPageBytes: maxPageBytes,
 		userAgent:    userAgent,
 		batch:        fetcher.NewBatchDownloader(fetcher.New(downloadConfig), config.Batch),
+		secure:       secure,
 	}
 }
 
@@ -167,6 +178,9 @@ func (c *Collector) CollectWithProgress(ctx context.Context, request CollectRequ
 	}
 
 	pageURL, err := validatePageURL(request.URL)
+	if err == nil && c.secure {
+		err = netguard.ValidateURL(ctx, pageURL)
+	}
 	if err != nil {
 		return nil, &PageCollectionError{
 			Diagnostics: PageDiagnostics{
@@ -292,6 +306,11 @@ func (c *Collector) fetchPage(ctx context.Context, rawURL string) (html, finalUR
 		diagnostics.FinalURL = next.URL.String()
 		if len(via) >= 10 {
 			return fmt.Errorf("%w: %s", ErrTooManyRedirects, next.URL.String())
+		}
+		if c.secure {
+			if err := netguard.ValidateURL(next.Context(), next.URL.String()); err != nil {
+				return err
+			}
 		}
 		return nil
 	}
