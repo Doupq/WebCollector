@@ -520,3 +520,88 @@ func TestParseHTMLPrefersArticleOverNoisyMainWrapper(t *testing.T) {
 		}
 	}
 }
+
+
+func TestParseHTMLRemovesDataMarkedPublisherWidgets(t *testing.T) {
+	html := `<html><body><article>
+<h1>Publisher article</h1>
+<p>The article body contains useful reporting and detailed explanations for readers.</p>
+<div data-ad-slot="top"><p>Ad slot widget noise.</p></div>
+<div data-sponsored="true"><p>Sponsored widget noise.</p></div>
+<div data-recommendation="related"><p>Recommendation widget noise.</p></div>
+<div role="complementary"><p>Complementary sidebar noise.</p></div>
+<section class="recommendation-card"><p>Related recommendation card noise.</p></section>
+<section class="popular-posts"><p>Popular posts noise.</p></section>
+</article></body></html>`
+	result, err := ParseHTML(html, "https://example.com/publisher")
+	if err != nil { t.Fatalf("ParseHTML() error = %v", err) }
+	for _, expected := range []string{"# Publisher article", "useful reporting and detailed explanations"} {
+		if !strings.Contains(result.Text, expected) { t.Errorf("article text does not contain %q:\\n%s", expected, result.Text) }
+	}
+	for _, unwanted := range []string{"Ad slot widget", "Sponsored widget", "Recommendation widget", "Complementary sidebar", "Related recommendation card", "Popular posts noise"} {
+		if strings.Contains(result.Text, unwanted) { t.Errorf("publisher widget leaked into article text %q:\\n%s", unwanted, result.Text) }
+	}
+}
+
+func TestParseHTMLExtractsFigureCaptionsAndDefinitionLists(t *testing.T) {
+	html := `<html><body><article>
+<h1>Reference guide</h1>
+<p>This guide explains the main concepts.</p>
+<figure>
+  <img src="/images/diagram.png" alt="Architecture diagram">
+  <figcaption>Architecture diagram showing the request flow.</figcaption>
+</figure>
+<dl>
+  <dt>Timeout</dt>
+  <dd>The maximum time allowed for a request.</dd>
+  <dt>Retry</dt>
+  <dd>The number of additional attempts after a failure.</dd>
+</dl>
+</article></body></html>`
+	result, err := ParseHTML(html, "https://example.com/reference")
+	if err != nil { t.Fatalf("ParseHTML() error = %v", err) }
+	for _, expected := range []string{
+		"*Caption: Architecture diagram showing the request flow.*",
+		"**Timeout**",
+		": The maximum time allowed for a request.",
+		"**Retry**",
+		": The number of additional attempts after a failure.",
+	} {
+		if !strings.Contains(result.Text, expected) { t.Errorf("semantic article block %q missing:\\n%s", expected, result.Text) }
+	}
+	if got := strings.Count(result.Text, "Architecture diagram showing the request flow."); got != 1 {
+		t.Errorf("figure caption appears %d times, want 1:\\n%s", got, result.Text)
+	}
+	if len(result.Images) != 1 || result.Images[0] != "https://example.com/images/diagram.png" {
+		t.Errorf("figure image extraction changed: %#v", result.Images)
+	}
+}
+
+func TestParseHTMLPrefersStoryBodyInsideGenericContentWrapper(t *testing.T) {
+	html := `<html><body>
+<div id="content">
+  <div class="story-body">
+    <h1>Focused story title</h1>
+    <p>The focused story contains the complete report and its relevant background for readers.</p>
+    <h2>Background</h2>
+    <p>The background section explains the context of the reported event.</p>
+  </div>
+  <section class="recommendation-card">
+    <h2>Recommended reading</h2>
+    <p>This unrelated recommendation has a long summary that should not be mixed into the focused story body.</p>
+  </section>
+  <section class="popular-posts">
+    <h2>Popular posts</h2>
+    <p>Another unrelated summary that belongs to the publisher home page rather than the story.</p>
+  </section>
+</div>
+</body></html>`
+	result, err := ParseHTML(html, "https://example.com/story")
+	if err != nil { t.Fatalf("ParseHTML() error = %v", err) }
+	for _, expected := range []string{"# Focused story title", "## Background", "complete report and its relevant background"} {
+		if !strings.Contains(result.Text, expected) { t.Errorf("focused story is missing %q:\\n%s", expected, result.Text) }
+	}
+	for _, unwanted := range []string{"Recommended reading", "unrelated recommendation", "Popular posts", "Another unrelated summary"} {
+		if strings.Contains(result.Text, unwanted) { t.Errorf("outer content wrapper leaked unrelated text %q:\\n%s", unwanted, result.Text) }
+	}
+}
