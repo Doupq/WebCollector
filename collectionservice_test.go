@@ -59,6 +59,9 @@ func TestCollectionServiceCollectCreatesPortableBundle(t *testing.T) {
 	if response.OutputDir == outputRoot || !strings.HasPrefix(response.OutputDir, outputRoot) {
 		t.Fatalf("collection should have its own directory under output root: %q", response.OutputDir)
 	}
+	if strings.HasSuffix(response.OutputDir, ".partial") {
+		t.Fatalf("completed collection was not published from its staging directory: %q", response.OutputDir)
+	}
 
 	for _, path := range []string{
 		response.MarkdownPath,
@@ -78,6 +81,30 @@ func TestCollectionServiceCollectCreatesPortableBundle(t *testing.T) {
 	if !strings.Contains(string(markdown), "![图片](<images/image.png>)") ||
 		!strings.Contains(string(markdown), "[播放音频](<audio/audio.mp3>)") {
 		t.Errorf("Markdown bundle does not contain local media links: %s", markdown)
+	}
+}
+
+func TestCollectionServiceCleansStagingDirectoryWhenExportFails(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, "<html><head><title>Export failure</title></head><body>body</body></html>")
+	}))
+	defer server.Close()
+
+	service := newTestCollectionService(collector.Config{Download: fetcher.Config{}})
+	service.saveBundle = func(*collector.CollectResult) error {
+		return errors.New("simulated disk write failure")
+	}
+	outputRoot := filepath.Join(t.TempDir(), "exports")
+	if _, err := service.Collect(server.URL, outputRoot); err == nil {
+		t.Fatal("Collect() should report export failure")
+	}
+	entries, err := os.ReadDir(outputRoot)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("failed export left a partial collection directory: %#v", entries)
 	}
 }
 
