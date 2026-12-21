@@ -302,6 +302,14 @@ func (c *Collector) CollectWithProgress(ctx context.Context, request CollectRequ
 // ensureDirectoryWithinRoot rejects symlinks and Windows junctions that redirect
 // resource writes outside the collection directory.
 func ensureDirectoryWithinRoot(root, dir string) error {
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return fmt.Errorf("inspect resource directory: %w", err)
+	}
+	if isDirectoryLink(info) {
+		return fmt.Errorf("%w: resource directory is a symbolic link or junction: %s", ErrUnsafeOutputPath, dir)
+	}
+
 	resolvedRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return fmt.Errorf("resolve collection directory: %w", err)
