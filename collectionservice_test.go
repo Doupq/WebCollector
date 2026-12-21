@@ -54,6 +54,9 @@ func TestCollectionServiceCollectCreatesPortableBundle(t *testing.T) {
 	if response.Downloads.Total != 2 || len(response.Downloads.Items) != 2 {
 		t.Fatalf("collection response should preserve per-resource outcomes: %+v", response.Downloads)
 	}
+	if response.Downloads.Items[0].Resource.URL == "" || response.Downloads.Items[0].Status == "" {
+		t.Fatalf("collection response item is missing resource identity or status: %+v", response.Downloads.Items[0])
+	}
 	if response.PageDiagnostics.Stage != "completed" ||
 		response.PageDiagnostics.HTTPStatusCode != http.StatusOK ||
 		response.PageDiagnostics.ContentType == "" ||
