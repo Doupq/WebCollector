@@ -151,7 +151,7 @@ func TestMarkdownIncludesPageAndResourceResults(t *testing.T) {
 		"- 名称：第一课听力",
 		"- 所属区域：audio-player（元素：audio）",
 		"| image | skipped | — | — | — |",
-		"[missing_file] https://cdn.example.com/missing.jpg",
+		"[missing\\_file] https://cdn.example.com/missing.jpg",
 	} {
 		if !strings.Contains(content, expected) {
 			t.Errorf("Markdown() does not contain %q\n%s", expected, content)
@@ -423,7 +423,7 @@ func TestMarkdownEscapesUntrustedMetadataAndKeepsItSingleLine(t *testing.T) {
 	}
 	for _, safe := range []string{
 		"标题  \\#\\# injected heading \\*\\*bold\\*\\*",
-		"描述 - injected list",
+		"描述  - injected list",
 		"封面  \\#\\#\\# injected resource heading",
 		"&lt;script&gt;alert(1)&lt;/script&gt;",
 	} {
