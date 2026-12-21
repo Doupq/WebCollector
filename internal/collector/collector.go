@@ -224,14 +224,26 @@ func (c *Collector) CollectWithProgress(ctx context.Context, request CollectRequ
 	pageDiagnostics.Stage = "completed"
 	emit(ProgressEvent{Stage: "page_parse", Message: "网页解析完成", Completed: 1, Total: 1, Succeeded: 1})
 
-	for _, dir := range []string{outputDir, imageDir, audioDir} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return nil, fmt.Errorf("create collection directory %q: %w", dir, err)
-		}
+	if err := os.MkdirAll(outputDir, 0o755); err != nil {
+		return nil, fmt.Errorf("create collection directory %q: %w", outputDir, err)
 	}
 	for _, dir := range []string{imageDir, audioDir} {
-		if err := ensureDirectoryWithinRoot(outputDir, dir); err != nil {
-			return nil, fmt.Errorf("validate resource directory %q: %w", dir, err)
+		if _, err := os.Lstat(dir); err == nil {
+			// Validate existing links before creating anything through them.
+			if err := ensureDirectoryWithinRoot(outputDir, dir); err != nil {
+				return nil, fmt.Errorf("validate resource directory %q: %w", dir, err)
+			}
+		} else if errors.Is(err, os.ErrNotExist) {
+			// The parent exists, so a single mkdir avoids following a link inserted
+			// between a prior existence check and recursive directory creation.
+			if err := os.Mkdir(dir, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
+				return nil, fmt.Errorf("create collection directory %q: %w", dir, err)
+			}
+			if err := ensureDirectoryWithinRoot(outputDir, dir); err != nil {
+				return nil, fmt.Errorf("validate resource directory %q: %w", dir, err)
+			}
+		} else {
+			return nil, fmt.Errorf("inspect collection directory %q: %w", dir, err)
 		}
 	}
 
