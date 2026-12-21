@@ -421,7 +421,7 @@ func sanitizeFileName(name string) string {
 	case "CON", "PRN", "AUX", "NUL",
 		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
 		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
-		name = "_" + name
+		name = limitFileNameLength("_"+name, 180)
 	}
 	return name
 }
@@ -488,7 +488,7 @@ func saveWithoutOverwrite(tempPath string, destDir string, fileName string) (str
 	for index := 0; ; index++ {
 		candidateName := fileName
 		if index > 0 {
-			candidateName = fmt.Sprintf("%s (%d)%s", base, index, extension)
+			candidateName = limitFileNameLength(fmt.Sprintf("%s (%d)%s", base, index, extension), 180)
 		}
 		candidatePath := filepath.Join(destDir, candidateName)
 
