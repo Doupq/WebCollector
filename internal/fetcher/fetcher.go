@@ -360,7 +360,7 @@ func reconcileFileExtension(fileName, detectedExtension string) (string, bool) {
 	if base == "" {
 		base = "resource"
 	}
-	return base + detectedExtension, true
+	return limitFileNameLength(base+detectedExtension, 180), true
 }
 
 func normalizeContentType(value string) string {
