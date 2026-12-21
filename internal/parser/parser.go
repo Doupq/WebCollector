@@ -402,17 +402,40 @@ func scoreContentCandidate(candidate *goquery.Selection) int {
 		if linkRatio > 0.75 { score -= textLength / 2 }
 	}
 
+	// Prefer dedicated article containers over a broad <main> wrapper. A page's
+	// main region can also contain featured stories, recommendation feeds, and
+	// other substantial text that would otherwise outweigh the actual article.
 	tag := goquery.NodeName(candidate)
 	switch tag {
-	case "article": score += 600
-	case "main": score += 500
+	case "article":
+		score += 2200
+	case "main":
+		score += 500
 	}
-	if role, _ := candidate.Attr("role"); strings.EqualFold(role, "main") { score += 450 }
+	if role, _ := candidate.Attr("role"); strings.EqualFold(role, "main") {
+		score += 450
+	}
+	if itemProp, _ := candidate.Attr("itemprop"); strings.EqualFold(itemProp, "articleBody") {
+		score += 1800
+	}
+	if testID, _ := candidate.Attr("data-testid"); strings.EqualFold(testID, "article-body") {
+		score += 1800
+	}
 	identity := strings.ToLower(firstNonEmptyAttribute(candidate, "id") + " " + firstNonEmptyAttribute(candidate, "class"))
-	if strings.Contains(identity, "content") || strings.Contains(identity, "article") || strings.Contains(identity, "post-body") {
+	switch {
+	case strings.Contains(identity, "article"),
+		strings.Contains(identity, "post-body"),
+		strings.Contains(identity, "post-content"),
+		strings.Contains(identity, "entry-content"),
+		strings.Contains(identity, "markdown-body"),
+		strings.Contains(identity, "prose"):
+		score += 1800
+	case strings.Contains(identity, "content"):
 		score += 300
 	}
-	if textLength < 80 { score -= 150 }
+	if textLength < 80 {
+		score -= 150
+	}
 	return score
 }
 
