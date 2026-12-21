@@ -604,7 +604,24 @@ func renderCodeBlock(pre *goquery.Selection) string {
 				break			}
 		}
 	}
-	return "~~~" + language + "\n" + content + "\n~~~"
+	fenceLength := 3
+	longestTildeRun := 0
+	currentTildeRun := 0
+	for _, character := range content {
+		if character == '~' {
+			currentTildeRun++
+			if currentTildeRun > longestTildeRun {
+				longestTildeRun = currentTildeRun
+			}
+		} else {
+			currentTildeRun = 0
+		}
+	}
+	if longestTildeRun >= fenceLength {
+		fenceLength = longestTildeRun + 1
+	}
+	fence := strings.Repeat("~", fenceLength)
+	return fence + language + "\n" + content + "\n" + fence
 }
 
 func renderMarkdownTable(table *goquery.Selection) string {
