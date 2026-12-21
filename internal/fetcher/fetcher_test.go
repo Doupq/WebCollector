@@ -415,3 +415,17 @@ func TestSanitizeFileNameLimitsLengthAndPreservesExtension(t *testing.T) {
 	}
 }
 
+func TestSecureDownloaderRejectsPrivateAndMetadataAddresses(t *testing.T) {
+	for _, rawURL := range []string{
+		"http://127.0.0.1/private",
+		"http://192.168.1.1/",
+		"http://169.254.169.254/latest/meta-data/",
+		"http://[::1]/",
+	} {
+		_, err := New(Config{}).Download(context.Background(), rawURL, t.TempDir())
+		if err == nil {
+			t.Errorf("expected private target %q to be rejected", rawURL)
+		}
+	}
+}
+
