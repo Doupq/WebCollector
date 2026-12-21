@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Doupq/WebCollector/internal/netguard"
 )
 
 const (
@@ -34,6 +36,9 @@ type Config struct {
 	Timeout   time.Duration
 	MaxBytes  int64
 	UserAgent string
+	// HTTPClient overrides the default public-network-only client. Callers
+	// supplying a custom client are responsible for equivalent SSRF protection.
+	HTTPClient *http.Client
 }
 
 // Downloader downloads HTTP(S) resources to a local directory.
@@ -41,6 +46,7 @@ type Downloader struct {
 	client    *http.Client
 	maxBytes  int64
 	userAgent string
+	secure    bool
 }
 
 // HTTPStatusError reports a non-success HTTP response.
@@ -101,10 +107,16 @@ func New(config Config) *Downloader {
 		userAgent = defaultAgent
 	}
 
+	client := config.HTTPClient
+	secure := client == nil
+	if client == nil {
+		client = netguard.NewHTTPClient(timeout)
+	}
 	return &Downloader{
-		client:    &http.Client{Timeout: timeout},
+		client:    client,
 		maxBytes:  maxBytes,
 		userAgent: userAgent,
+		secure:    secure,
 	}
 }
 
@@ -133,6 +145,11 @@ func (d *Downloader) download(ctx context.Context, rawURL string, destDir string
 	if err != nil || parsedURL.Host == "" ||
 		(parsedURL.Scheme != "http" && parsedURL.Scheme != "https") {
 		return nil, fmt.Errorf("%w: %q", ErrInvalidURL, rawURL)
+	}
+	if d.secure {
+		if err := netguard.ValidateURL(ctx, parsedURL.String()); err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalidURL, err)
+		}
 	}
 	if strings.TrimSpace(destDir) == "" {
 		return nil, errors.New("destination directory is empty")
