@@ -14,6 +14,7 @@ import (
 
 	"github.com/Doupq/WebCollector/internal/collector"
 	"github.com/Doupq/WebCollector/internal/exporter"
+	"github.com/Doupq/WebCollector/internal/publish"
 )
 
 // CollectionPage is the frontend-friendly subset of parsed webpage data.
@@ -189,15 +190,10 @@ func (s *CollectionService) collectContext(ctx context.Context, pageURL, outputR
 		return nil, failAndCleanup(err)
 	}
 
-	// Publish the fully populated directory with one same-volume rename. Until
-	// this succeeds, the output is visibly marked as partial.
+	// Publish with an atomic no-replace rename. This avoids the check-then-rename
+	// race and preserves any destination created concurrently by another process.
 	collectionDir := strings.TrimSuffix(stagingDir, ".partial")
-	if _, err := os.Lstat(collectionDir); err == nil {
-		return nil, failAndCleanup(fmt.Errorf("publish collection directory: %w", os.ErrExist))
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, failAndCleanup(fmt.Errorf("check collection destination: %w", err))
-	}
-	if err := os.Rename(stagingDir, collectionDir); err != nil {
+	if err := publish.Directory(stagingDir, collectionDir); err != nil {
 		return nil, failAndCleanup(fmt.Errorf("publish collection directory: %w", err))
 	}
 
