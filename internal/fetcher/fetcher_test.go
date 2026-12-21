@@ -441,6 +441,35 @@ func TestSaveWithoutOverwriteKeepsCollisionSuffixWithinFilenameLimit(t *testing.
 	}
 }
 
+func TestSaveWithoutOverwriteAtomicallyMovesTemporaryFile(t *testing.T) {
+	destDir := t.TempDir()
+	tempDir := t.TempDir()
+	tempPath := filepath.Join(tempDir, "download.part")
+	want := []byte("complete downloaded content")
+	if err := os.WriteFile(tempPath, want, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	savedPath, err := saveWithoutOverwrite(tempPath, destDir, "resource.bin")
+	if err != nil {
+		t.Fatalf("saveWithoutOverwrite() error = %v", err)
+	}
+	got, err := os.ReadFile(savedPath)
+	if err != nil || string(got) != string(want) {
+		t.Fatalf("published file = %q, error = %v", got, err)
+	}
+	if _, err := os.Stat(tempPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("temporary source should be moved, stat error = %v", err)
+	}
+	entries, err := os.ReadDir(destDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "resource.bin" {
+		t.Fatalf("unexpected destination entries after publication: %#v", entries)
+	}
+}
+
 func TestSecureDownloaderRejectsPrivateAndMetadataAddresses(t *testing.T) {
 	for _, rawURL := range []string{
 		"http://127.0.0.1/private",
