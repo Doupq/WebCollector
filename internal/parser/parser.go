@@ -463,17 +463,32 @@ func renderListItem(item *goquery.Selection) string {
 
 func renderListItemAtDepth(item *goquery.Selection, depth int) string {
 	clone := item.Clone()
-	clone.Children().Filter("ul, ol").Remove()
+	// Nested lists can be wrapped in div/section elements, not only direct
+	// children of <li>. Remove all descendants before rendering the parent text.
+	clone.Find("ul, ol").Remove()
 	text := normalizeText(clone.Text())
 	var lines []string
 	if text != "" {
 		marker := "- "
-		if goquery.NodeName(item.Parent()) == "ol" { marker = orderedListMarker(item) }
+		if goquery.NodeName(item.Parent()) == "ol" {
+			marker = orderedListMarker(item)
+		}
 		lines = append(lines, strings.Repeat("  ", depth)+marker+text)
 	}
-	item.Children().Filter("ul, ol").Children().Filter("li").Each(func(_ int, child *goquery.Selection) {
-		rendered := renderListItemAtDepth(child, depth+1)
-		if rendered != "" { lines = append(lines, rendered) }
+
+	// Render only list containers whose nearest owning <li> is this item.
+	// This avoids rendering deeper descendants twice during recursion.
+	item.Find("ul, ol").Each(func(_ int, list *goquery.Selection) {
+		owner := list.ParentsFiltered("li").First()
+		if owner.Length() == 0 || owner.Get(0) != item.Get(0) {
+			return
+		}
+		list.ChildrenFiltered("li").Each(func(_ int, child *goquery.Selection) {
+			rendered := renderListItemAtDepth(child, depth+1)
+			if rendered != "" {
+				lines = append(lines, rendered)
+			}
+		})
 	})
 	return strings.Join(lines, "\n")
 }
