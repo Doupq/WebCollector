@@ -50,6 +50,7 @@ type CollectionResponse struct {
 // CollectionService exposes the collection pipeline to the Wails frontend.
 type CollectionService struct {
 	collector       *collector.Collector
+	saveBundle      func(*collector.CollectResult) error
 	tasksMu         sync.RWMutex
 	tasks           map[string]*collectionTask
 	historyPath     string
@@ -65,6 +66,7 @@ func NewCollectionService() *CollectionService {
 func newCollectionService(config collector.Config) *CollectionService {
 	service := &CollectionService{
 		collector:   collector.New(config),
+		saveBundle:  exporter.SaveBundle,
 		tasks:       make(map[string]*collectionTask),
 		historyPath: defaultCollectionHistoryPath(),
 	}
@@ -176,7 +178,7 @@ func (s *CollectionService) collectContext(ctx context.Context, pageURL, outputR
 		cleanup()
 		return nil, err
 	}
-	if err := exporter.SaveBundle(result); err != nil {
+	if err := s.saveBundle(result); err != nil {
 		cleanup()
 		return nil, fmt.Errorf("save collection bundle: %w", err)
 	}
