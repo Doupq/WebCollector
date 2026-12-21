@@ -34,14 +34,14 @@ export class CollectionDownloadSummary {
         if (!("canceled" in $$source)) {
             this["canceled"] = 0;
         }
-        if (!("skipped" in $source)) {
+        if (!("skipped" in $$source)) {
             this["skipped"] = 0;
         }
-        if (!("items" in $source)) {
+        if (!("items" in $$source)) {
             this["items"] = [];
         }
 
-        Object.assign(this, $source);
+        Object.assign(this, $$source);
     }
 
     /**
