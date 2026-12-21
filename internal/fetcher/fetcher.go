@@ -488,7 +488,16 @@ func saveWithoutOverwrite(tempPath string, destDir string, fileName string) (str
 	for index := 0; ; index++ {
 		candidateName := fileName
 		if index > 0 {
-			candidateName = limitFileNameLength(fmt.Sprintf("%s (%d)%s", base, index, extension), 180)
+			suffix := fmt.Sprintf(" (%d)", index)
+			maxBaseBytes := 180 - len(suffix) - len(extension)
+			if maxBaseBytes < 1 {
+				return "", errors.New("filename extension leaves no room for a collision suffix")
+			}
+			candidateBase := strings.TrimRight(truncateUTF8(base, maxBaseBytes), ". ")
+			if candidateBase == "" {
+				candidateBase = "resource"
+			}
+			candidateName = candidateBase + suffix + extension
 		}
 		candidatePath := filepath.Join(destDir, candidateName)
 
