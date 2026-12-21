@@ -109,6 +109,41 @@ func TestCollectionServiceCleansStagingDirectoryWhenExportFails(t *testing.T) {
 	}
 }
 
+func TestCollectionServiceDoesNotReplaceConcurrentDestination(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, "<html><head><title>Collision</title></head><body>body</body></html>")
+	}))
+	defer server.Close()
+
+	service := newTestCollectionService(collector.Config{})
+	outputRoot := filepath.Join(t.TempDir(), "exports")
+	var reservedDestination string
+	service.saveBundle = func(result *collector.CollectResult) error {
+		reservedDestination = strings.TrimSuffix(result.OutputDir, ".partial")
+		if err := os.Mkdir(reservedDestination, 0o700); err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(reservedDestination, "keep.txt"), []byte("keep"), 0o600)
+	}
+
+	_, err := service.Collect(server.URL, outputRoot)
+	if !errors.Is(err, os.ErrExist) {
+		t.Fatalf("Collect() error = %v, want os.ErrExist for concurrent destination", err)
+	}
+	data, readErr := os.ReadFile(filepath.Join(reservedDestination, "keep.txt"))
+	if readErr != nil || string(data) != "keep" {
+		t.Fatalf("concurrent destination was changed: %q, error = %v", data, readErr)
+	}
+	entries, readErr := os.ReadDir(outputRoot)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if len(entries) != 1 || entries[0].Name() != filepath.Base(reservedDestination) {
+		t.Fatalf("failed publication should clean only its staging directory; entries = %#v", entries)
+	}
+}
+
 func TestCollectionServiceUsesDefaultOutputDirectory(t *testing.T) {
 	service := NewCollectionService()
 	outputDir, err := service.GetDefaultOutputDir()
