@@ -295,7 +295,9 @@ func TestCleanupStaleStagingDirectoriesOnlyRemovesOldOwnedDirectories(t *testing
 		}
 	}
 	oldTime := now.Add(-48 * time.Hour)
-	if err := os.Chtimes(stale, oldTime, oldTime); err != nil { t.Fatal(err) }
+	if err := os.Chtimes(stale, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
 	if err := cleanupStaleStagingDirectories(outputRoot, now, collectionStagingMaxAge); err != nil {
 		t.Fatalf("cleanupStaleStagingDirectories() error = %v", err)
 	}
