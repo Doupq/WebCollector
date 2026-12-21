@@ -205,7 +205,7 @@ func ParseHTMLReader(r io.Reader, pageURL string) (*PageData, error) {
 	result.ImageDetails, result.AudioDetails = extractResourceContexts(doc, pageURL, result.Images, result.Audios)
 
 	// 正文提取前移除脚本、导航、页脚、侧栏及常见非正文区域。
-	doc.Find("script, style, noscript, template, nav, aside, button, input, select, textarea, option, svg, canvas, iframe, dialog, form, [role='navigation'], [role='contentinfo'], [role='search'], [aria-hidden='true'], [hidden], .navbar, .navigation, .menu, .sidebar, .cookie-banner, .modal, .popup, .player-controls, .audio-controls, .share-toolbar").Remove()
+	doc.Find("script, style, noscript, template, nav, aside, button, input, select, textarea, option, svg, canvas, iframe, dialog, form, [role='navigation'], [role='banner'], [role='complementary'], [role='contentinfo'], [role='search'], [aria-hidden='true'], [hidden], .navbar, .navigation, .menu, .sidebar, .cookie-banner, .modal, .popup, .player-controls, .audio-controls, .share-toolbar").Remove()
 	// Keep semantic headers/footers that belong to an article; they often contain
 	// the article title, author, publication date, or source information.
 	doc.Find("header, footer").Each(func(_ int, s *goquery.Selection) {
@@ -326,12 +326,12 @@ func addAudioAttributeURLs(items *[]string, baseURL, value string) {
 
 var mainContentSelectors = []string{
 	"article", "main", "[role='main']", "[itemprop='articleBody']", "[data-testid='article-body']", "#main-content", "#content", "#article", "#article-body",
-	".main-content", ".article-content", ".article-body", ".article__content", ".post-content", ".post-body", ".entry-content", ".markdown-body", ".prose",
+	".main-content", ".article-content", ".article-body", ".article__content", ".article-main", ".post-content", ".post-body", ".post__content", ".entry-content", ".story-body", ".story-content", ".content-body", ".markdown-body", ".prose",
 }
 
 var hiddenStylePattern = regexp.MustCompile(`(?i)(?:^|;)\s*(?:display\s*:\s*none|content-visibility\s*:\s*hidden)(?:\s*!important)?\s*(?:;|$)`)
 
-var boilerplatePattern = regexp.MustCompile(`(?i)(^|[-_\s])(nav|navbar|navigation|menu|sidebar|side-bar|footer|header|breadcrumb|breadcrumbs|cookie|consent|popup|modal|ad|ads|ad-slot|ad-unit|advert|advertisement|promo|promotion|sponsor|sponsored|newsletter|subscribe|subscription|paywall|metered|membership|social-share|share-buttons|related|related-posts|recommend|recommended|recommendations|comments?|disqus|outbrain|taboola)([-_\s]|$)`)
+var boilerplatePattern = regexp.MustCompile(`(?i)(^|[-_\s])(nav|navbar|navigation|menu|sidebar|side-bar|footer|header|breadcrumb|breadcrumbs|cookie|consent|popup|modal|ad|ads|ad-slot|ad-unit|advert|advertisement|promo|promotion|sponsor|sponsored|newsletter|subscribe|subscription|paywall|metered|membership|social-share|share-buttons|related|related-posts|related-articles?|related-stories?|popular-posts?|trending|most-read|latest-posts?|more-stories|recommend|recommended|recommendations?|comments?|disqus|outbrain|taboola)([-_\s]|$)`)
 
 func isBoilerplateElement(s *goquery.Selection) bool {
 	if _, hidden := s.Attr("hidden"); hidden {
@@ -339,6 +339,18 @@ func isBoilerplateElement(s *goquery.Selection) bool {
 	}
 	if style, exists := s.Attr("style"); exists && hiddenStylePattern.MatchString(style) {
 		return true
+	}
+	if role, exists := s.Attr("role"); exists {
+		switch strings.ToLower(strings.TrimSpace(role)) {
+		case "banner", "navigation", "complementary", "contentinfo", "search":
+			return true
+		}
+	}
+	// Explicit ad and promotion data attributes are common on publisher pages.
+	for _, attr := range []string{"data-ad", "data-ad-slot", "data-ad-unit", "data-advertisement", "data-sponsored", "data-promo", "data-recommendation"} {
+		if _, exists := s.Attr(attr); exists {
+			return true
+		}
 	}
 	if (goquery.NodeName(s) == "header" || goquery.NodeName(s) == "footer") && isInsideArticleContent(s) {
 		return false
@@ -428,6 +440,9 @@ func scoreContentCandidate(candidate *goquery.Selection) int {
 		strings.Contains(identity, "post-content"),
 		strings.Contains(identity, "entry-content"),
 		strings.Contains(identity, "markdown-body"),
+		strings.Contains(identity, "story-body"),
+		strings.Contains(identity, "story-content"),
+		strings.Contains(identity, "content-body"),
 		strings.Contains(identity, "prose"):
 		score += 1800
 	case strings.Contains(identity, "content"):
@@ -446,10 +461,10 @@ func extractMainText(doc *goquery.Document) string {
 	}
 
 	var blocks []string
-	root.Find("h1, h2, h3, h4, h5, h6, p, li, blockquote, pre, table").Each(func(_ int, node *goquery.Selection) {
+	root.Find("h1, h2, h3, h4, h5, h6, p, li, blockquote, pre, table, figcaption, dt, dd").Each(func(_ int, node *goquery.Selection) {
 		tag := goquery.NodeName(node)
 		if tag == "li" && node.Parents().Filter("li").Length() > 0 { return }
-		if tag == "p" && node.Parents().Filter("li").Length() > 0 { return }
+		if tag == "p" && node.Parents().Filter("li, figcaption, dt, dd").Length() > 0 { return }
 		// A blockquote is emitted as one block; don't emit its nested paragraphs
 		// and headings again as independent article blocks.
 		if tag != "blockquote" && node.Parents().Filter("blockquote").Length() > 0 { return }
@@ -472,6 +487,15 @@ func extractMainText(doc *goquery.Document) string {
 			block = renderCodeBlock(node)
 		case "table":
 			block = renderMarkdownTable(node)
+		case "figcaption":
+			text := normalizeText(node.Text())
+			if text != "" { block = "*Caption: " + text + "*" }
+		case "dt":
+			text := normalizeText(node.Text())
+			if text != "" { block = "**" + text + "**" }
+		case "dd":
+			text := normalizeText(node.Text())
+			if text != "" { block = ": " + text }
 		}
 		if block != "" { blocks = append(blocks, block) }
 	})
