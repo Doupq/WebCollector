@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
+	"os/exec"
 	"testing"
 	"time"
 
@@ -264,6 +266,48 @@ func TestCollectEnforcesPageSizeLimit(t *testing.T) {
 	})
 	if !errors.Is(err, ErrPageTooLarge) {
 		t.Fatalf("expected page size limit error, got %v", err)
+	}
+}
+
+func TestCollectRejectsResourceDirectoryJunctionOutsideOutput(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, `<html><body><img src="/outside.png"></body></html>`)
+	}))
+	defer server.Close()
+
+	root := t.TempDir()
+	outputDir := filepath.Join(root, "collection")
+	outsideDir := filepath.Join(root, "outside")
+	imageDir := filepath.Join(outputDir, "images")
+	if err := os.MkdirAll(outputDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(outsideDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var linkErr error
+	if runtime.GOOS == "windows" {
+		linkErr = exec.Command("cmd.exe", "/c", "mklink", "/J", imageDir, outsideDir).Run()
+	} else {
+		linkErr = os.Symlink(outsideDir, imageDir)
+	}
+	if linkErr != nil {
+		t.Skipf("cannot create directory link for this test: %v", linkErr)
+	}
+
+	_, err := newTestCollector(Config{}).Collect(context.Background(), CollectRequest{
+		URL: server.URL, OutputDir: outputDir,
+	})
+	if !errors.Is(err, ErrUnsafeOutputPath) {
+		t.Fatalf("expected redirected resource directory to be rejected, got %v", err)
+	}
+	entries, readErr := os.ReadDir(outsideDir)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("collection wrote files through the directory link: %#v", entries)
 	}
 }
 
