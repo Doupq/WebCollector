@@ -106,6 +106,12 @@ func TestCollectionFolderPrefix(t *testing.T) {
 			t.Errorf("collectionFolderPrefix(%q) = %q, want %q", test.input, got, test.want)
 		}
 	}
+
+	longHost := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." +
+		strings.Repeat("c", 63) + "." + strings.Repeat("d", 61)
+	if got := collectionFolderPrefix("https://" + longHost + "/"); len(got) > 80 {
+		t.Errorf("long hostname produced an oversized directory prefix: %d bytes", len(got))
+	}
 }
 
 func TestCollectionTaskEmitsLiveProgressEvents(t *testing.T) {
