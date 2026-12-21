@@ -264,6 +264,7 @@ async function startCollection() {
     await refreshTask(info.id)
     await loadTaskHistory()
   } catch (error) {
+    if (taskSelectionVersion !== startSelectionVersion) return
     taskStatus.value = 'failed'
     taskError.value = error instanceof Error ? error.message : String(error)
   }
