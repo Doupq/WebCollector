@@ -695,3 +695,60 @@ func TestParseHTMLPreservesDivBasedArticleMetadataBlocks(t *testing.T) {
 		})
 	}
 }
+
+
+func TestParseHTMLPreservesArticleMetadataWhenIDAndClassAreCombined(t *testing.T) {
+	html := `<html><body>
+<article>
+  <div id="metadata" class="articleHeader"><p>Metadata identified by its class must remain.</p></div>
+  <div id="entryFooter" class="metadata"><p>Metadata identified by its ID must remain.</p></div>
+  <h1>Article title</h1>
+  <p>The article body contains enough meaningful text to be selected correctly.</p>
+</article>
+</body></html>`
+	result, err := ParseHTML(html, "https://example.com/combined-metadata")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	for _, expected := range []string{
+		"Metadata identified by its class must remain.",
+		"Metadata identified by its ID must remain.",
+		"# Article title",
+	} {
+		if !strings.Contains(result.Text, expected) {
+			t.Errorf("article metadata was lost for %q:\\n%s", expected, result.Text)
+		}
+	}
+}
+
+func TestParseHTMLPreservesOrderedListValueAndReversedNumbering(t *testing.T) {
+	html := `<html><body><article>
+<h1>Numbered instructions</h1>
+<ol start="4">
+  <li>First item</li>
+  <li value="9">Explicitly numbered item</li>
+  <li>Following item</li>
+</ol>
+<ol reversed>
+  <li>Countdown three</li>
+  <li>Countdown two</li>
+  <li>Countdown one</li>
+</ol>
+</article></body></html>`
+	result, err := ParseHTML(html, "https://example.com/list-numbering")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	for _, expected := range []string{
+		"4. First item",
+		"9. Explicitly numbered item",
+		"10. Following item",
+		"3. Countdown three",
+		"2. Countdown two",
+		"1. Countdown one",
+	} {
+		if !strings.Contains(result.Text, expected) {
+			t.Errorf("ordered list numbering is missing %q:\\n%s", expected, result.Text)
+		}
+	}
+}
