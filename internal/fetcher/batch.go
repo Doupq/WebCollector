@@ -149,7 +149,6 @@ func (b *BatchDownloader) DownloadWithProgress(ctx context.Context, resources []
 	var workers sync.WaitGroup
 	var resultMu sync.Mutex
 	seen := make(map[string]int, len(resources))
-	seenContent := make(map[string]int, len(resources))
 	queued := make([]int, 0, len(resources))
 
 	for i, resource := range resources {
@@ -204,23 +203,6 @@ func (b *BatchDownloader) DownloadWithProgress(ctx context.Context, resources []
 			for current := range jobs {
 				item := b.downloadOne(ctx, resources[current.index], imageDir, audioDir)
 				resultMu.Lock()
-				if item.Status == BatchSucceeded && item.Download != nil {
-					contentKey := string(item.Resource.Type) + "\x00" + item.Download.SHA256
-					if first, exists := seenContent[contentKey]; exists {
-						if removeErr := os.Remove(item.Download.Path); removeErr != nil {
-							item.Status = BatchFailed
-							item.Error = fmt.Sprintf("remove duplicate resource file: %v", removeErr)
-							item.Download = nil
-						} else {
-							item.Status = BatchSkipped
-							duplicateIndex := first
-							item.DuplicateOf = &duplicateIndex
-							item.Download = nil
-						}
-					} else {
-						seenContent[contentKey] = current.index
-					}
-				}
 				result.Items[current.index] = item
 				emitProgress(item)
 				resultMu.Unlock()
@@ -238,6 +220,36 @@ dispatch:
 	}
 	close(jobs)
 	workers.Wait()
+
+	// Resolve content duplicates after all workers finish so the earliest
+	// resource in input order is always the canonical copy, independent of
+	// network response timing.
+	seenContent := make(map[string]int, len(resources))
+	for index := range result.Items {
+		item := &result.Items[index]
+		if item.Status != BatchSucceeded || item.Download == nil {
+			continue
+		}
+		contentKey := string(item.Resource.Type) + "\x00" + item.Download.SHA256
+		if first, exists := seenContent[contentKey]; exists {
+			if removeErr := os.Remove(item.Download.Path); removeErr != nil {
+				item.Status = BatchFailed
+				item.Error = fmt.Sprintf("remove duplicate resource file: %v", removeErr)
+				item.ErrorKind = classifyError(removeErr)
+				item.Download = nil
+			} else {
+				item.Status = BatchSkipped
+				duplicateIndex := first
+				item.DuplicateOf = &duplicateIndex
+				item.Download = nil
+				item.Error = ""
+				item.ErrorKind = ""
+			}
+			emitProgress(*item)
+		} else {
+			seenContent[contentKey] = index
+		}
+	}
 
 	resultMu.Lock()
 	for _, index := range queued {
