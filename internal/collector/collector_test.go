@@ -266,3 +266,23 @@ func TestCollectEnforcesPageSizeLimit(t *testing.T) {
 		t.Fatalf("expected page size limit error, got %v", err)
 	}
 }
+
+func TestSecureCollectorRejectsPrivateNetworkTargets(t *testing.T) {
+	for _, rawURL := range []string{
+		"http://127.0.0.1/private",
+		"http://10.0.0.1/",
+		"http://192.168.1.1/",
+		"http://169.254.169.254/latest/meta-data/",
+		"http://[::1]/",
+		"http://[fc00::1]/",
+	} {
+		_, err := New(Config{}).Collect(context.Background(), CollectRequest{
+			URL: rawURL, OutputDir: filepath.Join(t.TempDir(), "output"),
+		})
+		var pageErr *PageCollectionError
+		if !errors.As(err, &pageErr) || pageErr.Diagnostics.ErrorKind != "invalid_url" {
+			t.Errorf("expected private target %q to be rejected as invalid URL, got %v", rawURL, err)
+		}
+	}
+}
+
