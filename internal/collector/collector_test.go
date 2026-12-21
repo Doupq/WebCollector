@@ -15,6 +15,12 @@ import (
 	"github.com/Doupq/WebCollector/internal/fetcher"
 )
 
+func newTestCollector(config Config) *Collector {
+	config.HTTPClient = &http.Client{Timeout: config.PageTimeout}
+	config.Download.HTTPClient = &http.Client{Timeout: config.Download.Timeout}
+	return New(config)
+}
+
 func TestCollectParsesPageAndDownloadsImagesAndAudio(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/lesson", func(w http.ResponseWriter, _ *http.Request) {
@@ -37,7 +43,7 @@ func TestCollectParsesPageAndDownloadsImagesAndAudio(t *testing.T) {
 	defer server.Close()
 
 	outputDir := filepath.Join(t.TempDir(), "collection")
-	c := New(Config{
+	c := newTestCollector(Config{
 		PageTimeout: time.Second,
 		MaxPageBytes: 1 << 20,
 		Download: fetcher.Config{Timeout: time.Second},
@@ -89,7 +95,7 @@ func TestCollectParsesPageAndDownloadsImagesAndAudio(t *testing.T) {
 }
 
 func TestCollectRejectsInvalidRequest(t *testing.T) {
-	c := New(Config{})
+	c := newTestCollector(Config{})
 	tests := []struct {
 		name string
 		request CollectRequest
@@ -135,7 +141,7 @@ func TestCollectReportsPageHTTPError(t *testing.T) {
 	server := httptest.NewServer(http.NotFoundHandler())
 	defer server.Close()
 
-	_, err := New(Config{}).Collect(context.Background(), CollectRequest{
+	_, err := newTestCollector(Config{}).Collect(context.Background(), CollectRequest{
 		URL: server.URL,
 		OutputDir: t.TempDir(),
 	})
@@ -167,7 +173,7 @@ func TestCollectRecordsSuccessfulRedirect(t *testing.T) {
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
-	result, err := New(Config{}).Collect(context.Background(), CollectRequest{
+	result, err := newTestCollector(Config{}).Collect(context.Background(), CollectRequest{
 		URL: server.URL + "/start", OutputDir: filepath.Join(t.TempDir(), "output"),
 	})
 	if err != nil {
@@ -190,7 +196,7 @@ func TestCollectReportsTooManyRedirects(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := New(Config{}).Collect(context.Background(), CollectRequest{
+	_, err := newTestCollector(Config{}).Collect(context.Background(), CollectRequest{
 		URL: server.URL + "/redirect/1", OutputDir: filepath.Join(t.TempDir(), "output"),
 	})
 	var pageErr *PageCollectionError
@@ -210,7 +216,7 @@ func TestCollectReportsPageTimeout(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := New(Config{PageTimeout: 25 * time.Millisecond}).Collect(context.Background(), CollectRequest{
+	_, err := newTestCollector(Config{PageTimeout: 25 * time.Millisecond}).Collect(context.Background(), CollectRequest{
 		URL: server.URL, OutputDir: filepath.Join(t.TempDir(), "output"),
 	})
 	var pageErr *PageCollectionError
@@ -232,7 +238,7 @@ func TestCollectReportsPageCancellation(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := New(Config{}).Collect(ctx, CollectRequest{
+	_, err := newTestCollector(Config{}).Collect(ctx, CollectRequest{
 		URL: server.URL, OutputDir: filepath.Join(t.TempDir(), "output"),
 	})
 	var pageErr *PageCollectionError
@@ -252,7 +258,7 @@ func TestCollectEnforcesPageSizeLimit(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := New(Config{MaxPageBytes: 16}).Collect(context.Background(), CollectRequest{
+	_, err := newTestCollector(Config{MaxPageBytes: 16}).Collect(context.Background(), CollectRequest{
 		URL: server.URL,
 		OutputDir: t.TempDir(),
 	})
