@@ -177,9 +177,10 @@ async function deleteHistoryTask(id: string) {
     await CollectionService.DeleteCollectionTask(id)
     if (taskID.value === id) {
       taskID.value = ''
+      resetProgress()
       taskStatus.value = 'idle'
-      result.value = null
-      pageDiagnostics.value = null
+      isCancelling.value = false
+      latestMessage.value = '已删除当前任务记录'
     }
     await loadTaskHistory()
   } catch (error) {
@@ -190,6 +191,13 @@ async function deleteHistoryTask(id: string) {
 async function clearTaskHistory() {
   try {
     await CollectionService.ClearCollectionHistory()
+    if (!isBusy.value) {
+      taskID.value = ''
+      resetProgress()
+      taskStatus.value = 'idle'
+      isCancelling.value = false
+      latestMessage.value = '历史记录已清空'
+    }
     await loadTaskHistory()
   } catch (error) {
     historyError.value = error instanceof Error ? error.message : String(error)
