@@ -116,3 +116,37 @@ func TestIsPublicRejectsSpecialPurposeRanges(t *testing.T) {
 		}
 	}
 }
+
+
+func TestIsPublicRejectsIANAIPv6SpecialPurposeRanges(t *testing.T) {
+	for _, value := range []string{
+		"2001::1",       // IETF protocol assignments
+		"2001:1::1",     // Port Control Protocol anycast
+		"2001:20::1",    // ORCHIDv2
+		"2001:30::1",    // Drone Remote ID
+		"2001:db8::1",   // Documentation
+		"2002::1",       // 6to4
+		"3fff::1",       // Documentation
+		"64:ff9b::a00:1", // IPv4/IPv6 translation
+		"64:ff9b:1::1",  // Local-use translation
+	} {
+		if isPublic(netip.MustParseAddr(value)) {
+			t.Errorf("IANA special-purpose IPv6 address %s was accepted", value)
+		}
+	}
+}
+
+func TestIsPublicRejectsAdditionalIPv4SpecialPurposeRanges(t *testing.T) {
+	for _, value := range []string{
+		"192.0.0.1",
+		"192.88.99.1",
+		"198.18.0.1",
+		"198.51.100.1",
+		"203.0.113.1",
+		"240.0.0.1",
+	} {
+		if isPublic(netip.MustParseAddr(value)) {
+			t.Errorf("special-purpose IPv4 address %s was accepted", value)
+		}
+	}
+}
