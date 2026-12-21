@@ -288,8 +288,8 @@ func SaveMarkdown(result *collector.CollectResult, outputPath string) error {
 	return writeNewFile(outputPath, data)
 }
 
-// SaveBundle writes index.md and result.json into the collection directory.
-// It refuses to overwrite either file and removes index.md if JSON creation fails.
+// SaveBundle writes result.json first and index.md last as the bundle completion marker.
+// It refuses to overwrite either file and removes result.json if Markdown publication fails.
 func SaveBundle(result *collector.CollectResult) error {
 	if err := validateResult(result); err != nil {
 		return err
@@ -318,11 +318,11 @@ func SaveBundle(result *collector.CollectResult) error {
 		return fmt.Errorf("check export file %q: %w", jsonPath, err)
 	}
 
-	if err := SaveMarkdown(result, markdownPath); err != nil {
+	if err := SaveJSON(result, jsonPath); err != nil {
 		return err
 	}
-	if err := SaveJSON(result, jsonPath); err != nil {
-		_ = os.Remove(markdownPath)
+	if err := SaveMarkdown(result, markdownPath); err != nil {
+		_ = os.Remove(jsonPath)
 		return err
 	}
 	return nil
@@ -504,20 +504,37 @@ func writeNewFile(outputPath string, data []byte) error {
 		return errors.New("export output path is empty")
 	}
 
-	file, err := os.OpenFile(outputPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	temp, err := os.CreateTemp(filepath.Dir(outputPath), ".webcollector-export-*.tmp")
 	if err != nil {
-		return fmt.Errorf("create export file %q: %w", outputPath, err)
+		return fmt.Errorf("create temporary export file: %w", err)
+	}
+	tempPath := temp.Name()
+	defer os.Remove(tempPath)
+
+	if err := temp.Chmod(0o644); err != nil {
+		_ = temp.Close()
+		return fmt.Errorf("set export file permissions: %w", err)
+	}
+	written, writeErr := temp.Write(data)
+	if writeErr == nil && written != len(data) {
+		writeErr = fmt.Errorf("short write: wrote %d of %d bytes", written, len(data))
+	}
+	if writeErr != nil {
+		_ = temp.Close()
+		return fmt.Errorf("write temporary export file: %w", writeErr)
+	}
+	if err := temp.Sync(); err != nil {
+		_ = temp.Close()
+		return fmt.Errorf("flush temporary export file: %w", err)
+	}
+	if err := temp.Close(); err != nil {
+		return fmt.Errorf("close temporary export file: %w", err)
 	}
 
-	_, writeErr := file.Write(data)
-	closeErr := file.Close()
-	if writeErr != nil {
-		_ = os.Remove(outputPath)
-		return fmt.Errorf("write export file %q: %w", outputPath, writeErr)
-	}
-	if closeErr != nil {
-		_ = os.Remove(outputPath)
-		return fmt.Errorf("close export file %q: %w", outputPath, closeErr)
+	// A same-directory hard link publishes the complete file atomically and
+	// fails rather than replacing an existing export.
+	if err := os.Link(tempPath, outputPath); err != nil {
+		return fmt.Errorf("publish export file %q: %w", outputPath, err)
 	}
 	return nil
 }
