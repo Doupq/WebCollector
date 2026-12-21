@@ -374,7 +374,7 @@ func isBoilerplateElement(s *goquery.Selection) bool {
 	return false
 }
 
-var articleMetadataPattern = regexp.MustCompile(`(?i)(^|[-_\\s])(article|post|story|entry)[-_](header|footer)([-_\\s]|$)`)
+var articleMetadataPattern = regexp.MustCompile(`(?i)(^|[-_\s])(article|post|story|entry)[-_](header|footer)([-_\s]|$)`)
 
 func isInsideArticleContent(s *goquery.Selection) bool {
 	// A generic <main> region may contain site-level footer content. Preserve
