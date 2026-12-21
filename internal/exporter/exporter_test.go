@@ -289,7 +289,7 @@ func TestJSONProducesValidCollectionDocument(t *testing.T) {
 	if !ok || failedItem["httpStatusCode"] != float64(404) || failedItem["errorKind"] != "http_error" {
 		t.Errorf("JSON error diagnostics were not preserved: %#v", items[1])
 	}
-	quality, ok := decoded["quality"].(map[string]any)
+	quality, ok = decoded["quality"].(map[string]any)
 	if !ok {
 		t.Fatalf("quality report was not preserved: %#v", decoded["quality"])
 	}
