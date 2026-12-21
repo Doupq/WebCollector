@@ -180,6 +180,10 @@ func (s *CollectionService) collectContext(ctx context.Context, pageURL, outputR
 		cleanup()
 		return nil, fmt.Errorf("save collection bundle: %w", err)
 	}
+	if err := ctx.Err(); err != nil {
+		cleanup()
+		return nil, err
+	}
 
 	response := &CollectionResponse{
 		Page: CollectionPage{
