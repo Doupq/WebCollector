@@ -513,31 +513,103 @@ func renderCodeBlock(pre *goquery.Selection) string {
 }
 
 func renderMarkdownTable(table *goquery.Selection) string {
+	// Markdown tables cannot express merged cells. Expand colspan/rowspan into a
+	// rectangular grid, keeping the cell text in the first covered column and
+	// leaving the remaining covered positions blank.
 	var rows [][]string
+	rowspans := make(map[int]int)
+
 	table.Find("tr").Each(func(_ int, row *goquery.Selection) {
-		var cells []string
+		// Ignore rows belonging to a nested table.
+		nearestTable := row.ParentsFiltered("table").First()
+		if nearestTable.Length() == 0 || nearestTable.Get(0) != table.Get(0) {
+			return
+		}
+
+		grid := make([]string, 0)
+		occupied := make(map[int]bool)
+		for column, remaining := range rowspans {
+			if remaining > 0 {
+				occupied[column] = true
+				for len(grid) <= column {
+					grid = append(grid, "")
+				}
+				rowspans[column] = remaining - 1
+			}
+		}
+
+		column := 0
 		row.Children().Each(func(_ int, cell *goquery.Selection) {
 			tag := goquery.NodeName(cell)
-			if tag != "td" && tag != "th" { return }
+			if tag != "td" && tag != "th" {
+				return
+			}
+			for occupied[column] {
+				column++
+			}
+
 			value := strings.ReplaceAll(normalizeText(cell.Text()), "|", "\\|")
-			cells = append(cells, value)
+			colspan := positiveSpan(cell, "colspan")
+			rowspan := positiveSpan(cell, "rowspan")
+			for offset := 0; offset < colspan; offset++ {
+				current := column + offset
+				for len(grid) <= current {
+					grid = append(grid, "")
+				}
+				occupied[current] = true
+				if offset == 0 {
+					grid[current] = value
+				}
+				if rowspan > 1 {
+					rowspans[current] = rowspan - 1
+				}
+			}
+			column += colspan
 		})
-		if len(cells) > 0 { rows = append(rows, cells) }
+
+		if len(grid) > 0 {
+			rows = append(rows, grid)
+		}
 	})
-	if len(rows) == 0 { return "" }
+
+	if len(rows) == 0 {
+		return ""
+	}
 	width := 0
-	for _, row := range rows { if len(row) > width { width = len(row) } }
+	for _, row := range rows {
+		if len(row) > width {
+			width = len(row)
+		}
+	}
 	var lines []string
-	for i, row := range rows {
-		for len(row) < width { row = append(row, "") }
+	for index, row := range rows {
+		for len(row) < width {
+			row = append(row, "")
+		}
 		lines = append(lines, "| "+strings.Join(row, " | ")+" |")
-		if i == 0 {
+		// Markdown has one header separator. Additional HTML header rows are
+		// retained as ordinary rows rather than discarded.
+		if index == 0 {
 			separators := make([]string, width)
-			for j := range separators { separators[j] = "---" }
+			for column := range separators {
+				separators[column] = "---"
+			}
 			lines = append(lines, "| "+strings.Join(separators, " | ")+" |")
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+func positiveSpan(cell *goquery.Selection, attribute string) int {
+	value, exists := cell.Attr(attribute)
+	if !exists {
+		return 1
+	}
+	var span int
+	if _, err := fmt.Sscanf(strings.TrimSpace(value), "%d", &span); err != nil || span < 1 {
+		return 1
+	}
+	return span
 }
 
 func addResourceURLs(items *[]string, baseURL, rawURL string) {
