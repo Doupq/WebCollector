@@ -310,3 +310,72 @@ func TestParseHTMLExtractsDifferentPublicArticleLayouts(t *testing.T) {
 		})
 	}
 }
+
+func TestParseHTMLFiltersCommonPublishingBoilerplateLabels(t *testing.T) {
+	html := `<html><body>
+<article>
+  <h1>How public websites publish articles</h1>
+  <p>Some publishers describe advertisement policies and newsletter products in the article itself.</p>
+  <p>This paragraph explains how to identify reliable information and compare sources.</p>
+  <div class="ad-slot"><p>Ad slot noise.</p></div>
+  <div id="sponsored-content"><p>Sponsored content noise.</p></div>
+  <aside class="newsletter-signup"><p>Newsletter signup noise.</p></aside>
+  <div class="promo-card"><p>Promotional offer noise.</p></div>
+  <div class="paywall-metered"><p>Subscribe to continue noise.</p></div>
+  <div data-testid="related-content"><p>Related articles noise.</p></div>
+  <div aria-label="Advertisement"><p>Advertisement widget noise.</p></div>
+  <div class="disqus-thread"><p>Comment platform noise.</p></div>
+  <div class="taboola-recommendations"><p>Recommendation widget noise.</p></div>
+</article>
+</body></html>`
+	result, err := ParseHTML(html, "https://example.com/publishing")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	for _, expected := range []string{
+		"# How public websites publish articles",
+		"advertisement policies and newsletter products",
+		"identify reliable information and compare sources",
+	} {
+		if !strings.Contains(result.Text, expected) {
+			t.Errorf("article text does not contain %q:\\n%s", expected, result.Text)
+		}
+	}
+	for _, unwanted := range []string{
+		"Ad slot noise",
+		"Sponsored content noise",
+		"Newsletter signup noise",
+		"Promotional offer noise",
+		"Subscribe to continue noise",
+		"Related articles noise",
+		"Advertisement widget noise",
+		"Comment platform noise",
+		"Recommendation widget noise",
+	} {
+		if strings.Contains(result.Text, unwanted) {
+			t.Errorf("article text contains boilerplate %q:\\n%s", unwanted, result.Text)
+		}
+	}
+}
+
+func TestParseHTMLDoesNotTreatBoilerplateSubstringsAsLabels(t *testing.T) {
+	html := `<html><body><article>
+<h1>Advertisement technology history</h1>
+<p>The addressable advertising market changed over time.</p>
+<p>Readers can subscribe to the publication for more reporting.</p>
+</article></body></html>`
+	result, err := ParseHTML(html, "https://example.com/history")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	for _, expected := range []string{
+		"# Advertisement technology history",
+		"addressable advertising market",
+		"subscribe to the publication",
+	} {
+		if !strings.Contains(result.Text, expected) {
+			t.Errorf("legitimate article text %q was removed:\\n%s", expected, result.Text)
+		}
+	}
+}
+
