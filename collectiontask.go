@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -139,6 +140,13 @@ func (s *CollectionService) runCollectionTask(parentCtx context.Context, task *c
 	s.tasksMu.Lock()
 	if pageDiagnostics != nil {
 		task.info.PageDiagnostics = pageDiagnostics
+	}
+	if ctx.Err() != nil && result != nil {
+		if cleanupErr := os.RemoveAll(result.OutputDir); cleanupErr != nil {
+			err = fmt.Errorf("task canceled but collection output cleanup failed: %w", cleanupErr)
+			task.info.Error = err.Error()
+		}
+		result = nil
 	}
 	switch {
 	case ctx.Err() != nil:
