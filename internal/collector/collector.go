@@ -179,7 +179,7 @@ func (c *Collector) CollectWithProgress(ctx context.Context, request CollectRequ
 
 	pageURL, err := validatePageURL(request.URL)
 	if err == nil && c.secure {
-		err = netguard.ValidateURL(ctx, pageURL)
+		err = fmt.Errorf("%w: %w", ErrInvalidPageURL, netguard.ValidateURL(ctx, pageURL))
 	}
 	if err != nil {
 		return nil, &PageCollectionError{
@@ -364,7 +364,7 @@ func classifyPageError(err error) string {
 		return "timeout"
 	case errors.Is(err, ErrPageTooLarge):
 		return "too_large"
-	case errors.Is(err, ErrTooManyRedirects):
+	case errors.Is(err, ErrTooManyRedirects), errors.Is(err, netguard.ErrUnsafeAddress):
 		return "redirect_error"
 	}
 	var statusErr *PageHTTPError
