@@ -28,6 +28,7 @@ var (
 	ErrInvalidPageURL = errors.New("invalid page URL")
 	ErrPageTooLarge   = errors.New("page exceeds maximum response size")
 	ErrTooManyRedirects = errors.New("page exceeded the redirect limit")
+	ErrUnsafeOutputPath = errors.New("resource directory resolves outside the collection directory")
 )
 
 // ProgressEvent describes a collection pipeline milestone or resource result.
@@ -228,6 +229,11 @@ func (c *Collector) CollectWithProgress(ctx context.Context, request CollectRequ
 			return nil, fmt.Errorf("create collection directory %q: %w", dir, err)
 		}
 	}
+	for _, dir := range []string{imageDir, audioDir} {
+		if err := ensureDirectoryWithinRoot(outputDir, dir); err != nil {
+			return nil, fmt.Errorf("validate resource directory %q: %w", dir, err)
+		}
+	}
 
 	resources := make([]fetcher.Resource, 0, len(page.Images)+len(page.Audios))
 	for _, resourceURL := range page.Images {
@@ -279,6 +285,32 @@ func (c *Collector) CollectWithProgress(ctx context.Context, request CollectRequ
 		FinishedAt: finishedAt,
 		Quality:    quality,
 	}, nil
+}
+
+// ensureDirectoryWithinRoot rejects symlinks and Windows junctions that redirect
+// resource writes outside the collection directory.
+func ensureDirectoryWithinRoot(root, dir string) error {
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return fmt.Errorf("resolve collection directory: %w", err)
+	}
+	resolvedDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return fmt.Errorf("resolve resource directory: %w", err)
+	}
+	relative, err := filepath.Rel(resolvedRoot, resolvedDir)
+	if err != nil || relative == "." || relative == ".." ||
+		strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
+		return fmt.Errorf("%w: %s", ErrUnsafeOutputPath, dir)
+	}
+	info, err := os.Stat(resolvedDir)
+	if err != nil {
+		return fmt.Errorf("inspect resource directory: %w", err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("resource path is not a directory: %s", dir)
+	}
+	return nil
 }
 
 func (c *Collector) fetchPage(ctx context.Context, rawURL string) (html, finalURL string, diagnostics *PageDiagnostics, err error) {
