@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Doupq/WebCollector/internal/netguard"
+	"github.com/Doupq/WebCollector/internal/publish"
 )
 
 const (
@@ -501,39 +502,18 @@ func saveWithoutOverwrite(tempPath string, destDir string, fileName string) (str
 		}
 		candidatePath := filepath.Join(destDir, candidateName)
 
-		output, err := os.OpenFile(candidatePath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if err != nil {
+		// The temporary file is created in destDir, so this is a same-volume
+		// atomic no-replace rename. Readers can never observe a partially copied
+		// final file, and a concurrent publisher cannot overwrite an existing one.
+		if err := publish.File(tempPath, candidatePath); err != nil {
 			if errors.Is(err, os.ErrExist) {
 				continue
 			}
 			return "", err
 		}
-
-		input, err := os.Open(tempPath)
-		if err != nil {
-			output.Close()
-			os.Remove(candidatePath)
-			return "", err
-		}
-		_, copyErr := io.Copy(output, input)
-		inputCloseErr := input.Close()
-		outputCloseErr := output.Close()
-		if copyErr != nil {
-			os.Remove(candidatePath)
-			return "", copyErr
-		}
-		if inputCloseErr != nil {
-			os.Remove(candidatePath)
-			return "", inputCloseErr
-		}
-		if outputCloseErr != nil {
-			os.Remove(candidatePath)
-			return "", outputCloseErr
-		}
 		return candidatePath, nil
 	}
 }
-
 
 // validateDownloadedContent treats the downloaded file signature as authoritative.
 // Servers sometimes return an incorrect or generic Content-Type; a resource is
