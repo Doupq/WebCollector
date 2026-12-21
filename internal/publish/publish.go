@@ -26,9 +26,7 @@ func Directory(source, destination string) error {
 }
 
 func validatePaths(source, destination string) error {
-	source = strings.TrimSpace(source)
-	destination = strings.TrimSpace(destination)
-	if source == "" || destination == "" {
+	if strings.TrimSpace(source) == "" || strings.TrimSpace(destination) == "" {
 		return errors.New("source and destination paths must not be empty")
 	}
 	sourceAbs, err := filepath.Abs(source)
