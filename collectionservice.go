@@ -234,5 +234,13 @@ func collectionFolderPrefix(rawURL string) string {
 	if prefix == "" {
 		return "webpage"
 	}
+	// Keep the generated directory component comfortably below Windows limits.
+	const maxPrefixBytes = 80
+	if len(prefix) > maxPrefixBytes {
+		prefix = strings.TrimRight(prefix[:maxPrefixBytes], ".-")
+	}
+	if prefix == "" {
+		return "webpage"
+	}
 	return prefix
 }
