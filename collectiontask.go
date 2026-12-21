@@ -162,6 +162,9 @@ func (s *CollectionService) runCollectionTask(parentCtx context.Context, task *c
 	switch {
 	case ctx.Err() != nil:
 		task.info.Status = CollectionTaskCanceled
+		if errors.Is(err, errStagingCleanupFailed) {
+			task.info.Error = err.Error()
+		}
 	case err != nil:
 		task.info.Status = CollectionTaskFailed
 		task.info.Error = err.Error()
