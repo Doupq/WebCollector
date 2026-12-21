@@ -148,7 +148,7 @@ func (d *Downloader) download(ctx context.Context, rawURL string, destDir string
 	}
 	if d.secure {
 		if err := netguard.ValidateURL(ctx, parsedURL.String()); err != nil {
-			return nil, fmt.Errorf("%w: %v", ErrInvalidURL, err)
+			return nil, fmt.Errorf("%w: %w", ErrInvalidURL, err)
 		}
 	}
 	if strings.TrimSpace(destDir) == "" {
