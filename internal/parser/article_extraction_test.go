@@ -212,3 +212,101 @@ func TestParseHTMLRecognizesGenericArticleContainers(t *testing.T) {
 		})
 	}
 }
+
+
+func TestParseHTMLExtractsDifferentPublicArticleLayouts(t *testing.T) {
+	tests := []struct {
+		name     string
+		html     string
+		expected []string
+		unwanted []string
+	}{
+		{
+			name: "news article",
+			html: `<html><body>
+<header><p>Global news navigation.</p></header>
+<article>
+  <header class="article-header"><h1>City announces new transport plan</h1><p>By Jane Reporter</p><p>Published December 20</p></header>
+  <p>The city announced a transport plan covering several districts and new public routes.</p>
+  <h2>What changes</h2><p>The plan adds more frequent service during the morning commute.</p>
+  <div class="advertisement"><p>Sponsored advertisement content.</p></div>
+  <section class="related-posts"><p>Related stories should not be included.</p></section>
+</article>
+<footer><p>Global news footer.</p></footer>
+</body></html>`,
+			expected: []string{"# City announces new transport plan", "By Jane Reporter", "Published December 20", "## What changes", "more frequent service"},
+			unwanted: []string{"Global news navigation", "Global news footer", "Sponsored advertisement", "Related stories"},
+		},
+		{
+			name: "personal blog",
+			html: `<html><body>
+<div class="site-header"><p>Blog navigation noise.</p></div>
+<div class="entry-content">
+  <h1>A weekend in the mountains</h1>
+  <p>This travel journal describes a quiet weekend and the route we followed.</p>
+  <h2>Our packing list</h2>
+  <ul><li>Water and snacks</li><li>Warm clothes</li></ul>
+  <blockquote><p>Take only memories, leave only footprints.</p></blockquote>
+</div>
+<div class="comments"><p>Reader comments should not be included.</p></div>
+<div class="site-footer"><p>Blog footer noise.</p></div>
+</body></html>`,
+			expected: []string{"# A weekend in the mountains", "## Our packing list", "- Water and snacks", "- Warm clothes", "> Take only memories"},
+			unwanted: []string{"Blog navigation noise", "Reader comments", "Blog footer noise"},
+		},
+		{
+			name: "technical documentation",
+			html: `<html><body>
+<div class="markdown-body">
+  <h1>Configure the client</h1>
+  <p>Install the package before creating a client instance.</p>
+  <pre><code class="language-bash">npm install example-client</code></pre>
+  <h2>Configuration options</h2>
+  <table><thead><tr><th>Option</th><th>Default</th></tr></thead><tbody><tr><td>timeout</td><td>30</td></tr></tbody></table>
+  <ol><li>Create a client</li><li>Send your first request</li></ol>
+</div>
+<nav><p>Documentation navigation noise.</p></nav>
+<aside class="sidebar"><p>API sidebar noise.</p></aside>
+</body></html>`,
+			expected: []string{"# Configure the client", "~~~bash", "npm install example-client", "## Configuration options", "| Option | Default |", "| timeout | 30 |", "1. Create a client", "2. Send your first request"},
+			unwanted: []string{"Documentation navigation noise", "API sidebar noise"},
+		},
+		{
+			name: "step by step tutorial",
+			html: `<html><body>
+<main>
+  <h1>Build a small garden bed</h1>
+  <p>Follow these steps to prepare a simple raised garden bed.</p>
+  <ol>
+    <li>Choose a sunny location<ul><li>Check sunlight</li><li>Keep access to water</li></ul></li>
+    <li>Prepare the soil</li>
+  </ol>
+  <p><button>Print this tutorial</button></p>
+  <div class="recommendations"><p>Recommended products are not part of the tutorial.</p></div>
+  <footer><p>Site footer should be removed.</p></footer>
+</main>
+</body></html>`,
+			expected: []string{"# Build a small garden bed", "1. Choose a sunny location", "  - Check sunlight", "  - Keep access to water", "2. Prepare the soil", "prepare a simple raised garden bed"},
+			unwanted: []string{"Print this tutorial", "Recommended products", "Site footer"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := ParseHTML(tt.html, "https://example.com/public-article")
+			if err != nil {
+				t.Fatalf("ParseHTML() error = %v", err)
+			}
+			for _, expected := range tt.expected {
+				if !strings.Contains(result.Text, expected) {
+					t.Errorf("article text does not contain %q:\\n%s", expected, result.Text)
+				}
+			}
+			for _, unwanted := range tt.unwanted {
+				if strings.Contains(result.Text, unwanted) {
+					t.Errorf("article text contains unwanted content %q:\\n%s", unwanted, result.Text)
+				}
+			}
+		})
+	}
+}
