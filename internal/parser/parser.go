@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"net"
 	"net/url"
 	"regexp"
@@ -559,17 +560,32 @@ func renderListItemAtDepth(item *goquery.Selection, depth int) string {
 
 func orderedListMarker(item *goquery.Selection) string {
 	parent := item.Parent()
+	step := 1
+	if _, reversed := parent.Attr("reversed"); reversed {
+		step = -1
+	}
+
 	marker := 1
-	parent.Children().EachWithBreak(func(_ int, sibling *goquery.Selection) bool {
-		if goquery.NodeName(sibling) != "li" { return true }
-		if sibling.Get(0) == item.Get(0) { return false }
-		marker++
+	if start, exists := parent.Attr("start"); exists {
+		if parsed, err := strconv.Atoi(strings.TrimSpace(start)); err == nil {
+			marker = parsed
+		}
+	} else if step < 0 {
+		marker = parent.ChildrenFiltered("li").Length()
+	}
+
+	parent.ChildrenFiltered("li").EachWithBreak(func(_ int, sibling *goquery.Selection) bool {
+		if value, exists := sibling.Attr("value"); exists {
+			if parsed, err := strconv.Atoi(strings.TrimSpace(value)); err == nil {
+				marker = parsed
+			}
+		}
+		if sibling.Get(0) == item.Get(0) {
+			return false
+		}
+		marker += step
 		return true
 	})
-	if start, exists := parent.Attr("start"); exists {
-		var parsed int
-		if _, err := fmt.Sscanf(start, "%d", &parsed); err == nil && parsed > 0 { marker += parsed - 1 }
-	}
 	return fmt.Sprintf("%d. ", marker)
 }
 
