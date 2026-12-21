@@ -51,6 +51,9 @@ func TestCollectionServiceCollectCreatesPortableBundle(t *testing.T) {
 	if response.Page.Title != "日语课程" {
 		t.Fatalf("unexpected collection result: %#v", response.Page)
 	}
+	if response.Downloads.Total != 2 || len(response.Downloads.Items) != 2 {
+		t.Fatalf("collection response should preserve per-resource outcomes: %+v", response.Downloads)
+	}
 	if response.PageDiagnostics.Stage != "completed" ||
 		response.PageDiagnostics.HTTPStatusCode != http.StatusOK ||
 		response.PageDiagnostics.ContentType == "" ||
