@@ -323,11 +323,11 @@ func ensureDirectoryWithinRoot(root, dir string) error {
 		strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
 		return fmt.Errorf("%w: %s", ErrUnsafeOutputPath, dir)
 	}
-	info, err := os.Stat(resolvedDir)
+	resolvedInfo, err := os.Stat(resolvedDir)
 	if err != nil {
 		return fmt.Errorf("inspect resource directory: %w", err)
 	}
-	if !info.IsDir() {
+	if !resolvedInfo.IsDir() {
 		return fmt.Errorf("resource path is not a directory: %s", dir)
 	}
 	return nil
