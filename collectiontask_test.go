@@ -44,6 +44,27 @@ func waitForTaskStatus(t *testing.T, service *CollectionService, taskID string, 
 	return nil
 }
 
+
+func assertNoPublishedCollectionOutput(t *testing.T, outputRoot string) {
+	t.Helper()
+	entries, err := os.ReadDir(outputRoot)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatalf("ReadDir(outputRoot) error = %v", err)
+	}
+	for _, entry := range entries {
+		if entry.Name() != collectionTempDirectoryName || !entry.IsDir() {
+			t.Fatalf("unexpected output after canceled collection: %v", entries)
+		}
+		tempEntries, readErr := os.ReadDir(filepath.Join(outputRoot, collectionTempDirectoryName))
+		if readErr != nil {
+			t.Fatalf("ReadDir(collection temp directory) error = %v", readErr)
+		}
+		if len(tempEntries) != 0 {
+			t.Fatalf("canceled collection left staging data behind: %v", tempEntries)
+		}
+	}
+}
+
 func TestStartCollectionCompletesAndReturnsBundle(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -130,13 +151,7 @@ func TestCancelCollectionStopsInFlightRequestAndCleansOutput(t *testing.T) {
 		canceled.PageDiagnostics.Stage != "page_fetch" {
 		t.Errorf("canceled task should retain page diagnostics: %#v", canceled.PageDiagnostics)
 	}
-	entries, err := os.ReadDir(outputRoot)
-	if err != nil && !os.IsNotExist(err) {
-		t.Fatalf("ReadDir(outputRoot) error = %v", err)
-	}
-	if len(entries) != 0 {
-		t.Errorf("canceled collection left output behind: %v", entries)
-	}
+	assertNoPublishedCollectionOutput(t, outputRoot)
 }
 
 func TestCollectionTaskReportsFailureAndUnknownTask(t *testing.T) {
@@ -376,19 +391,15 @@ func TestCancelCollectionDuringBundleExportRemovesPublishedFiles(t *testing.T) {
 	if canceled.Result != nil {
 		t.Fatalf("canceled task unexpectedly retained a result: %#v", canceled.Result)
 	}
-	entries, err := os.ReadDir(outputRoot)
-	if err != nil && !os.IsNotExist(err) {
-		t.Fatalf("ReadDir(outputRoot) error = %v", err)
-	}
-	if len(entries) != 0 {
-		t.Fatalf("canceled task left a published bundle behind: %v", entries)
-	}
+	assertNoPublishedCollectionOutput(t, outputRoot)
 }
 
 
 
 func TestStartCollectionDoesNotLaunchWhenInitialHistoryPersistenceFails(t *testing.T) {
 	service := newTaskTestService()
+	// Isolate this test from task history belonging to the user's real app.
+	service.tasks = make(map[string]*collectionTask)
 	historyDirectory := filepath.Join(t.TempDir(), "history.json")
 	if err := os.Mkdir(historyDirectory, 0o700); err != nil {
 		t.Fatal(err)
