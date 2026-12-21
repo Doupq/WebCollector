@@ -395,3 +395,41 @@ func TestExportRejectsInvalidInput(t *testing.T) {
 		t.Error("SaveJSON() with empty path should fail")
 	}
 }
+
+
+func TestMarkdownEscapesUntrustedMetadataAndKeepsItSingleLine(t *testing.T) {
+	result := testResult(t)
+	result.Page.Title = "标题\n\n## injected heading **bold**"
+	result.Page.Description = "描述\r\n- injected list"
+	result.Page.ImageDetails[0].Name = "封面\n\n### injected resource heading"
+	result.Page.ImageDetails[0].Area = "<script>alert(1)</script>"
+
+	data, err := Markdown(result)
+	if err != nil {
+		t.Fatalf("Markdown() error = %v", err)
+	}
+	content := string(data)
+
+	for _, unsafe := range []string{
+		"\n## injected heading",
+		"\n- injected list",
+		"\n### injected resource heading",
+		"<script>",
+		"**bold**",
+	} {
+		if strings.Contains(content, unsafe) {
+			t.Errorf("untrusted metadata was not safely escaped (%q):\n%s", unsafe, content)
+		}
+	}
+	for _, safe := range []string{
+		"标题  \\#\\# injected heading \\*\\*bold\\*\\*",
+		"描述 - injected list",
+		"封面  \\#\\#\\# injected resource heading",
+		"&lt;script&gt;alert(1)&lt;/script&gt;",
+	} {
+		if !strings.Contains(content, safe) {
+			t.Errorf("escaped metadata should contain %q:\n%s", safe, content)
+		}
+	}
+}
+
