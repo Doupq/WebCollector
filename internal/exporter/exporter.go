@@ -347,6 +347,54 @@ func validateResult(result *collector.CollectResult) error {
 	if strings.TrimSpace(result.OutputDir) == "" {
 		return fmt.Errorf("%w: output directory is empty", ErrInvalidResult)
 	}
+	for label, path := range map[string]string{"image directory": result.ImageDir, "audio directory": result.AudioDir} {
+		if strings.TrimSpace(path) == "" {
+			continue
+		}
+		if err := validateContainedPath(result.OutputDir, path); err != nil {
+			return fmt.Errorf("%w: %s: %v", ErrInvalidResult, label, err)
+		}
+	}
+	if result.Downloads != nil {
+		for index, item := range result.Downloads.Items {
+			if item.Download == nil || strings.TrimSpace(item.Download.Path) == "" {
+				continue
+			}
+			if err := validateContainedPath(result.OutputDir, item.Download.Path); err != nil {
+				return fmt.Errorf("%w: download item %d path: %v", ErrInvalidResult, index, err)
+			}
+		}
+	}
+	for index, issue := range result.Quality.Issues {
+		if strings.TrimSpace(issue.Path) == "" {
+			continue
+		}
+		if err := validateContainedPath(result.OutputDir, issue.Path); err != nil {
+			return fmt.Errorf("%w: quality issue %d path: %v", ErrInvalidResult, index, err)
+		}
+	}
+	return nil
+}
+
+// validateContainedPath rejects absolute or relative resource paths that escape
+// the collection directory. Exported links must never silently degrade to a
+// basename when their source path is outside the bundle.
+func validateContainedPath(outputDir, resourcePath string) error {
+	root, err := filepath.Abs(filepath.Clean(outputDir))
+	if err != nil {
+		return fmt.Errorf("resolve collection directory: %w", err)
+	}
+	candidate, err := filepath.Abs(filepath.Clean(resourcePath))
+	if err != nil {
+		return fmt.Errorf("resolve resource path: %w", err)
+	}
+	relative, err := filepath.Rel(root, candidate)
+	if err != nil {
+		return fmt.Errorf("compare resource path: %w", err)
+	}
+	if relative == "." || relative == ".." || filepath.IsAbs(relative) || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("resource path %q is outside collection directory", resourcePath)
+	}
 	return nil
 }
 
