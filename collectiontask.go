@@ -73,7 +73,12 @@ func (s *CollectionService) StartCollection(pageURL, outputRoot string) (*Collec
 	}
 	s.tasks[id] = task
 	s.trimTaskHistoryLocked()
-	_ = s.persistTaskHistoryLocked()
+	if err := s.persistTaskHistoryLocked(); err != nil {
+		delete(s.tasks, id)
+		s.tasksMu.Unlock()
+		cancel()
+		return nil, fmt.Errorf("save initial collection history: %w", err)
+	}
 	info := task.info
 	s.tasksMu.Unlock()
 
@@ -123,7 +128,9 @@ func (s *CollectionService) runCollectionTask(parentCtx context.Context, task *c
 	s.tasksMu.Lock()
 	task.info.Status = CollectionTaskRunning
 	task.info.StartedAt = time.Now()
-	_ = s.persistTaskHistoryLocked()
+	if persistErr := s.persistTaskHistoryLocked(); persistErr != nil {
+		task.info.Error = fmt.Sprintf("保存任务开始状态失败：%v", persistErr)
+	}
 	info := task.info
 	pageURL := task.info.URL
 	s.tasksMu.Unlock()
@@ -165,7 +172,15 @@ func (s *CollectionService) runCollectionTask(parentCtx context.Context, task *c
 	task.info.FinishedAt = time.Now()
 	info = task.info
 	taskCancel := task.cancel
-	_ = s.persistTaskHistoryLocked()
+	if persistErr := s.persistTaskHistoryLocked(); persistErr != nil {
+		// Keep the in-memory terminal state, but expose the persistence failure
+		// instead of silently reporting a fully durable task record.
+		if task.info.Error != "" {
+			task.info.Error += "; "
+		}
+		task.info.Error += fmt.Sprintf("保存任务结束状态失败：%v", persistErr)
+		info = task.info
+	}
 	s.tasksMu.Unlock()
 
 	s.emitTaskStatus(info)
