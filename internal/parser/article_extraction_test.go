@@ -444,3 +444,45 @@ func TestParseHTMLPreservesMergedAndMultiLevelTableCells(t *testing.T) {
 		}
 	}
 }
+
+
+func TestParseHTMLPreservesWrappedMixedNestedLists(t *testing.T) {
+	html := `<html><body><article>
+<h1>Installation steps</h1>
+<ol start="2">
+  <li>
+    <p>Prepare the project</p>
+    <div class="list-wrapper">
+      <ul>
+        <li>Install dependencies</li>
+        <li>Configure the environment
+          <div><ol start="4"><li>Set the API endpoint</li><li>Save the configuration</li></ol></div>
+        </li>
+      </ul>
+    </div>
+  </li>
+  <li>Run the application</li>
+</ol>
+</article></body></html>`
+	result, err := ParseHTML(html, "https://example.com/lists")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	for _, expected := range []string{
+		"2. Prepare the project",
+		"  - Install dependencies",
+		"  - Configure the environment",
+		"    4. Set the API endpoint",
+		"    5. Save the configuration",
+		"3. Run the application",
+	} {
+		if !strings.Contains(result.Text, expected) {
+			t.Errorf("article list does not preserve nested structure %q:\\n%s", expected, result.Text)
+		}
+	}
+	for _, duplicated := range []string{"Install dependencies", "Configure the environment", "Set the API endpoint"} {
+		if got := strings.Count(result.Text, duplicated); got != 1 {
+			t.Errorf("list item %q appears %d times, want 1:\\n%s", duplicated, got, result.Text)
+		}
+	}
+}
