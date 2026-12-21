@@ -384,6 +384,31 @@ func TestSaveBundleDoesNotCreatePartialMarkdownWhenJSONExists(t *testing.T) {
 	}
 }
 
+func TestWriteNewFileDoesNotExposePartialOrOverwriteExistingFiles(t *testing.T) {
+	root := t.TempDir()
+	outputPath := filepath.Join(root, "export.json")
+	if err := os.WriteFile(outputPath, []byte("existing"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeNewFile(outputPath, []byte("replacement")); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("writeNewFile() error = %v, want os.ErrExist", err)
+	}
+	data, err := os.ReadFile(outputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "existing" {
+		t.Fatalf("existing export was changed: %q", data)
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "export.json" {
+		t.Fatalf("temporary export file was not cleaned up: %#v", entries)
+	}
+}
+
 func TestExportRejectsInvalidInput(t *testing.T) {
 	if _, err := Markdown(nil); !errors.Is(err, ErrInvalidResult) {
 		t.Errorf("Markdown(nil) error = %v", err)
