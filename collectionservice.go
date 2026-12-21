@@ -16,6 +16,7 @@ import (
 
 	"github.com/Doupq/WebCollector/internal/collector"
 	"github.com/Doupq/WebCollector/internal/exporter"
+	"github.com/Doupq/WebCollector/internal/fetcher"
 	"github.com/Doupq/WebCollector/internal/publish"
 )
 
@@ -32,11 +33,19 @@ type CollectionPage struct {
 
 // CollectionDownloadSummary contains aggregate resource download counts.
 type CollectionDownloadSummary struct {
-	Total     int `json:"total"`
-	Succeeded int `json:"succeeded"`
-	Failed    int `json:"failed"`
-	Canceled  int `json:"canceled"`
-	Skipped   int `json:"skipped"`
+	Total     int                      `json:"total"`
+	Succeeded int                      `json:"succeeded"`
+	Failed    int                      `json:"failed"`
+	Canceled  int                      `json:"canceled"`
+	Skipped   int                      `json:"skipped"`
+	Items     []CollectionDownloadItem `json:"items"`
+}
+
+// CollectionDownloadItem preserves each resource outcome in task history so
+// the frontend can reconstruct media status after restarting the application.
+type CollectionDownloadItem struct {
+	Resource fetcher.Resource     `json:"resource"`
+	Status   fetcher.BatchStatus `json:"status"`
 }
 
 // CollectionResponse is the desktop-facing result returned after a collection
@@ -241,6 +250,13 @@ func (s *CollectionService) collectContext(ctx context.Context, pageURL, outputR
 			Failed:    result.Downloads.Failed,
 			Canceled:  result.Downloads.Canceled,
 			Skipped:   result.Downloads.Skipped,
+			Items:     make([]CollectionDownloadItem, 0, len(result.Downloads.Items)),
+		}
+		for _, item := range result.Downloads.Items {
+			response.Downloads.Items = append(response.Downloads.Items, CollectionDownloadItem{
+				Resource: item.Resource,
+				Status:   item.Status,
+			})
 		}
 	}
 	return response, nil
