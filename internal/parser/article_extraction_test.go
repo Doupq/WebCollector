@@ -654,3 +654,44 @@ func TestParseHTMLPreservesHeadersAndFootersInAllRecognizedArticleContainers(t *
 		})
 	}
 }
+
+
+func TestParseHTMLPreservesDivBasedArticleMetadataBlocks(t *testing.T) {
+	tests := []struct {
+		name  string
+		class string
+	}{
+		{name: "article header", class: "article-header"},
+		{name: "post header", class: "post-header"},
+		{name: "story header", class: "story-header"},
+		{name: "entry footer", class: "entry-footer"},
+		{name: "article footer", class: "article-footer"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			html := fmt.Sprintf(`<html><body>
+<article>
+  <div class="%s"><p>Article metadata that belongs in the collected document.</p></div>
+  <h1>Article body title</h1>
+  <p>The actual article body contains enough meaningful text for extraction.</p>
+</article>
+<div class="site-header"><p>Global site header noise.</p></div>
+<div class="site-footer"><p>Global site footer noise.</p></div>
+</body></html>`, tt.class)
+
+			result, err := ParseHTML(html, "https://example.com/div-metadata")
+			if err != nil {
+				t.Fatalf("ParseHTML() error = %v", err)
+			}
+			if !strings.Contains(result.Text, "Article metadata that belongs in the collected document.") {
+				t.Errorf("article metadata class %q was removed:\\n%s", tt.class, result.Text)
+			}
+			for _, unwanted := range []string{"Global site header noise", "Global site footer noise"} {
+				if strings.Contains(result.Text, unwanted) {
+					t.Errorf("global site boilerplate leaked: %q\\n%s", unwanted, result.Text)
+				}
+			}
+		})
+	}
+}
