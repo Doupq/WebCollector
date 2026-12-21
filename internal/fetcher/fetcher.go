@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -397,6 +398,7 @@ func sanitizeFileName(name string) string {
 		return ""
 	}
 
+	name = limitFileNameLength(name, 180)
 	base := strings.ToUpper(strings.TrimSuffix(name, filepath.Ext(name)))
 	switch base {
 	case "CON", "PRN", "AUX", "NUL",
@@ -405,6 +407,39 @@ func sanitizeFileName(name string) string {
 		name = "_" + name
 	}
 	return name
+}
+
+// limitFileNameLength keeps filenames below common filesystem component
+// limits while preserving the extension and valid UTF-8 boundaries.
+func limitFileNameLength(name string, maxBytes int) string {
+	if maxBytes <= 0 || len(name) <= maxBytes {
+		return name
+	}
+	extension := filepath.Ext(name)
+	if len(extension) >= maxBytes {
+		return truncateUTF8(name, maxBytes)
+	}
+	base := strings.TrimSuffix(name, extension)
+	base = truncateUTF8(base, maxBytes-len(extension))
+	base = strings.TrimRight(base, ". ")
+	if base == "" {
+		base = "resource"
+	}
+	return base + extension
+}
+
+func truncateUTF8(value string, maxBytes int) string {
+	if maxBytes <= 0 {
+		return ""
+	}
+	if len(value) <= maxBytes {
+		return value
+	}
+	value = value[:maxBytes]
+	for !utf8.ValidString(value) {
+		value = value[:len(value)-1]
+	}
+	return value
 }
 
 func addExtension(name string, contentType string) string {
