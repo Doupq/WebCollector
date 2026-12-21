@@ -91,7 +91,7 @@ func TestCheckResourceQualityRejectsSymlinkOutsideOutput(t *testing.T) {
 
 	report := CheckResourceQuality(root, &fetcher.BatchResult{Items: []fetcher.BatchItemResult{{
 		Resource: fetcher.Resource{URL: "https://example.com/linked.png", Type: fetcher.ResourceImage},
-		Status: BatchSucceeded, Download: qualityDownload(link, data),
+		Status: fetcher.BatchSucceeded, Download: qualityDownload(link, data),
 	}}})
 	if report.Status != "warning" || report.Warnings != 1 || len(report.Issues) != 1 ||
 		report.Issues[0].Kind != "outside_output_dir" {
