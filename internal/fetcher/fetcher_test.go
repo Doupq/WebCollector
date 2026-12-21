@@ -14,6 +14,11 @@ import (
 	"unicode/utf8"
 )
 
+func newTestDownloader(config Config) *Downloader {
+	config.HTTPClient = &http.Client{Timeout: config.Timeout}
+	return New(config)
+}
+
 func TestDownloadSuccessAndCollision(t *testing.T) {
 	body := "audio-data"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -30,7 +35,7 @@ func TestDownloadSuccessAndCollision(t *testing.T) {
 	defer server.Close()
 
 	dir := t.TempDir()
-	downloader := New(Config{})
+	downloader := newTestDownloader(Config{})
 	first, err := downloader.Download(context.Background(), server.URL+"/audio", dir)
 	if err != nil {
 		t.Fatalf("首次下载失败: %v", err)
@@ -72,7 +77,7 @@ func TestDownloadSuccessAndCollision(t *testing.T) {
 }
 
 func TestDownloadRejectsInvalidURL(t *testing.T) {
-	downloader := New(Config{})
+	downloader := newTestDownloader(Config{})
 	invalidURLs := []string{
 		"",
 		"javascript:alert(1)",
@@ -100,7 +105,7 @@ func TestDownloadRejectsHTTPError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := New(Config{}).Download(context.Background(), server.URL, t.TempDir())
+	_, err := newTestDownloader(Config{}).Download(context.Background(), server.URL, t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "404") {
 		t.Fatalf("预期返回 HTTP 404 错误，实际: %v", err)
 	}
@@ -116,7 +121,7 @@ func TestDownloadEnforcesStreamingSizeLimit(t *testing.T) {
 	defer server.Close()
 
 	dir := t.TempDir()
-	downloader := New(Config{MaxBytes: 4})
+	downloader := newTestDownloader(Config{MaxBytes: 4})
 	_, err := downloader.Download(context.Background(), server.URL+"/large.bin", dir)
 	if err == nil || !strings.Contains(err.Error(), ErrTooLarge.Error()) {
 		t.Fatalf("预期返回文件过大错误，实际: %v", err)
@@ -139,7 +144,7 @@ func TestDownloadSanitizesFileName(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, err := New(Config{}).Download(context.Background(), server.URL, t.TempDir())
+	result, err := newTestDownloader(Config{}).Download(context.Background(), server.URL, t.TempDir())
 	if err != nil {
 		t.Fatalf("下载失败: %v", err)
 	}
@@ -158,7 +163,7 @@ func TestDownloadInfersExtensionFromContentType(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, err := New(Config{}).Download(context.Background(), server.URL+"/download", t.TempDir())
+	result, err := newTestDownloader(Config{}).Download(context.Background(), server.URL+"/download", t.TempDir())
 	if err != nil {
 		t.Fatalf("下载失败: %v", err)
 	}
@@ -245,7 +250,7 @@ func TestDownloadResourceRemovesInvalidTemporaryFile(t *testing.T) {
 	defer server.Close()
 
 	dir := t.TempDir()
-	_, err := New(Config{}).DownloadResource(context.Background(), server.URL+"/image.png", dir, ResourceImage)
+	_, err := newTestDownloader(Config{}).DownloadResource(context.Background(), server.URL+"/image.png", dir, ResourceImage)
 	if err == nil || !strings.Contains(err.Error(), ErrInvalidResourceContent.Error()) {
 		t.Fatalf("expected content validation error, got: %v", err)
 	}
@@ -267,7 +272,7 @@ func TestDownloadResourceDetectsFormatAndCorrectsExtension(t *testing.T) {
 	defer server.Close()
 
 	dir := t.TempDir()
-	result, err := New(Config{}).DownloadResource(context.Background(), server.URL+"/cover.jpg", dir, ResourceImage)
+	result, err := newTestDownloader(Config{}).DownloadResource(context.Background(), server.URL+"/cover.jpg", dir, ResourceImage)
 	if err != nil {
 		t.Fatalf("DownloadResource() error = %v", err)
 	}
@@ -299,7 +304,7 @@ func TestDownloadResourceUsesSignatureWhenContentTypeIsIncorrectAndAddsExtension
 	defer server.Close()
 
 	dir := t.TempDir()
-	result, err := New(Config{}).DownloadResource(context.Background(), server.URL+"/asset", dir, ResourceImage)
+	result, err := newTestDownloader(Config{}).DownloadResource(context.Background(), server.URL+"/asset", dir, ResourceImage)
 	if err != nil {
 		t.Fatalf("DownloadResource() should trust a valid image signature: %v", err)
 	}
@@ -325,7 +330,7 @@ func TestDownloadResourceRejectsUnknownSignatureDespiteMediaContentType(t *testi
 	defer server.Close()
 
 	dir := t.TempDir()
-	_, err := New(Config{}).DownloadResource(context.Background(), server.URL+"/asset.png", dir, ResourceImage)
+	_, err := newTestDownloader(Config{}).DownloadResource(context.Background(), server.URL+"/asset.png", dir, ResourceImage)
 	if err == nil || !strings.Contains(err.Error(), ErrInvalidResourceContent.Error()) {
 		t.Fatalf("unknown file signature should be rejected, got %v", err)
 	}
