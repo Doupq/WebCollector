@@ -103,6 +103,9 @@ function applyTaskInfo(info: CollectionTaskInfo | null) {
 async function refreshTask(id = taskID.value) {
   if (!id) return
   const info = await CollectionService.GetCollectionTask(id)
+  // A history selection may change while the backend request is in flight.
+  // Never let a stale response overwrite the currently selected task.
+  if (taskID.value !== id || !info || info.id !== id) return
   applyTaskInfo(info)
 }
 
@@ -116,6 +119,13 @@ async function loadTaskHistory() {
 }
 
 function showHistoryTask(info: CollectionTaskInfo) {
+  // Clear all task-specific state before applying a historical snapshot.
+  result.value = null
+  resourceEvents.value = {}
+  taskError.value = ''
+  pageDiagnostics.value = null
+  isCancelling.value = false
+  latestMessage.value = '正在载入历史任务'
   taskID.value = info.id
   applyTaskInfo(info)
   pageFetchDone.value = Boolean(info.result || info.pageDiagnostics)
@@ -129,6 +139,15 @@ function showHistoryTask(info: CollectionTaskInfo) {
       failed: downloads.failed,
       canceled: downloads.canceled,
       skipped: downloads.skipped,
+    }
+    // Rebuild the per-resource view from persisted download items.
+    for (const item of downloads.items ?? []) {
+      const key = item.resource.type + ':' + item.resource.url
+      resourceEvents.value[key] = {
+        type: item.resource.type,
+        url: item.resource.url,
+        status: item.status,
+      }
     }
   } else {
     downloadProgress.value = { total: 0, completed: 0, succeeded: 0, failed: 0, canceled: 0, skipped: 0 }
@@ -202,7 +221,12 @@ function handleProgress(event: CollectionProgressEvent) {
 
   if (event.taskStatus) {
     taskStatus.value = event.taskStatus as TaskStatus
-    if (['completed', 'failed', 'canceled'].includes(event.taskStatus)) void refreshTask().then(loadTaskHistory)
+    if (['completed', 'failed', 'canceled'].includes(event.taskStatus)) {
+      const completedTaskID = event.taskId
+      void refreshTask(completedTaskID).then(() => {
+        if (taskID.value === completedTaskID) return loadTaskHistory()
+      })
+    }
   }
 }
 
