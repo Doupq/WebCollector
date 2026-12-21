@@ -204,6 +204,13 @@ func (s *CollectionService) collectContext(ctx context.Context, pageURL, outputR
 		URL:       pageURL,
 		OutputDir: stagingDir,
 	}, func(progress collector.ProgressEvent) {
+		// Refresh the staging directory heartbeat so another application
+		// instance's age-based startup cleanup cannot mistake active work for
+		// an abandoned .partial directory.
+		now := time.Now()
+		if touchErr := os.Chtimes(stagingDir, now, now); touchErr != nil {
+			log.Printf("WebCollector: refresh staging heartbeat %q: %v", stagingDir, touchErr)
+		}
 		s.emitProgress(ctx, pageURL, progress)
 	})
 	if err != nil {
