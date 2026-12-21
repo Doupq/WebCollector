@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -230,6 +231,59 @@ func TestCollectionTaskHistoryPersistsAndRestores(t *testing.T) {
 	}
 	if entries[0].Result == nil || entries[0].Result.Page.Title != "历史记录" {
 		t.Fatalf("restored result was not preserved: %#v", entries[0].Result)
+	}
+}
+
+func TestCollectionTaskHistoryCorruptionIsPreserved(t *testing.T) {
+	historyPath := filepath.Join(t.TempDir(), "history.json")
+	corruptData := []byte("{invalid json")
+	if err := os.WriteFile(historyPath, corruptData, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	service := newTaskTestService()
+	service.tasks = make(map[string]*collectionTask)
+	service.historyPath = historyPath
+	service.loadTaskHistory()
+
+	backups, err := filepath.Glob(historyPath + ".corrupt-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(backups) != 1 {
+		t.Fatalf("expected damaged history backup, found %d", len(backups))
+	}
+	backupData, err := os.ReadFile(backups[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(backupData) != string(corruptData) {
+		t.Fatalf("damaged history backup changed: %q", backupData)
+	}
+
+	service.tasks["new-task"] = &collectionTask{info: CollectionTaskInfo{
+		ID: "new-task", URL: "https://example.com", Status: CollectionTaskCompleted, CreatedAt: time.Now(),
+	}}
+	service.tasksMu.Lock()
+	err = service.persistTaskHistoryLocked()
+	service.tasksMu.Unlock()
+	if err != nil {
+		t.Fatalf("persistTaskHistoryLocked() error = %v", err)
+	}
+	persisted, err := os.ReadFile(historyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries []CollectionTaskInfo
+	if err := json.Unmarshal(persisted, &entries); err != nil {
+		t.Fatalf("new history is invalid JSON: %v", err)
+	}
+	if len(entries) != 1 || entries[0].ID != "new-task" {
+		t.Fatalf("unexpected replacement history: %#v", entries)
+	}
+	backupData, err = os.ReadFile(backups[0])
+	if err != nil || string(backupData) != string(corruptData) {
+		t.Fatalf("original damaged history backup was not preserved: data=%q err=%v", backupData, err)
 	}
 }
 
