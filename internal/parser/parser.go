@@ -329,7 +329,7 @@ var mainContentSelectors = []string{
 	".main-content", ".article-content", ".article-body", ".article__content", ".post-content", ".post-body", ".entry-content", ".markdown-body", ".prose",
 }
 
-var boilerplatePattern = regexp.MustCompile(`(?i)(^|[-_\s])(nav|navbar|navigation|menu|sidebar|side-bar|footer|header|breadcrumb|breadcrumbs|cookie|consent|popup|modal|advert|advertisement|ads|social-share|share-buttons|related-posts|recommendations|comments?)([-_\s]|$)`)
+var boilerplatePattern = regexp.MustCompile(`(?i)(^|[-_\s])(nav|navbar|navigation|menu|sidebar|side-bar|footer|header|breadcrumb|breadcrumbs|cookie|consent|popup|modal|ad|ads|ad-slot|ad-unit|advert|advertisement|promo|promotion|sponsor|sponsored|newsletter|subscribe|subscription|paywall|metered|membership|social-share|share|share-buttons|related|related-posts|recommend|recommended|recommendations|comments?|disqus|outbrain|taboola)([-_\s]|$)`)
 
 func isBoilerplateElement(s *goquery.Selection) bool {
 	if _, hidden := s.Attr("hidden"); hidden {
@@ -338,7 +338,9 @@ func isBoilerplateElement(s *goquery.Selection) bool {
 	if (goquery.NodeName(s) == "header" || goquery.NodeName(s) == "footer") && isInsideArticleContent(s) {
 		return false
 	}
-	for _, attr := range []string{"id", "class"} {
+	// Common publishing platforms expose boilerplate labels through test IDs
+	// and accessible names, not only CSS classes or element IDs.
+	for _, attr := range []string{"id", "class", "data-testid", "aria-label"} {
 		if value, exists := s.Attr(attr); exists && boilerplatePattern.MatchString(value) {
 			return true
 		}
