@@ -405,3 +405,34 @@ func TestStartCollectionDoesNotLaunchWhenInitialHistoryPersistenceFails(t *testi
 		t.Fatalf("failed start should not retain an unpersisted task, got %d tasks", taskCount)
 	}
 }
+
+
+func TestRepeatedCancelRequestsRemainIdempotent(t *testing.T) {
+	requestStarted := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		requestStarted <- struct{}{}
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	service := newTaskTestService()
+	started, err := service.StartCollection(server.URL, filepath.Join(t.TempDir(), "output"))
+	if err != nil {
+		t.Fatalf("StartCollection() error = %v", err)
+	}
+	select {
+	case <-requestStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("page request did not start")
+	}
+
+	for attempt := 0; attempt < 2; attempt++ {
+		if _, err := service.CancelCollectionTask(started.ID); err != nil {
+			t.Fatalf("CancelCollectionTask() attempt %d error = %v", attempt+1, err)
+		}
+	}
+	canceled := waitForTaskStatus(t, service, started.ID, CollectionTaskCanceled)
+	if canceled.Result != nil {
+		t.Fatalf("repeated cancellation unexpectedly retained a result: %#v", canceled.Result)
+	}
+}
