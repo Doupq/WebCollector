@@ -282,19 +282,31 @@ drained:
 func TestCleanupStaleStagingDirectoriesOnlyRemovesOldOwnedDirectories(t *testing.T) {
 	outputRoot := t.TempDir()
 	stagingRoot := filepath.Join(outputRoot, collectionTempDirectoryName)
-	if err := os.MkdirAll(stagingRoot, 0o700); err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(stagingRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Now()
 	stale := filepath.Join(stagingRoot, "collection-example.com-old.partial")
 	fresh := filepath.Join(stagingRoot, "collection-example.com-active.partial")
 	unrelated := filepath.Join(stagingRoot, "manual.partial")
-	for _, path := range []string{stale, fresh, unrelated} { if err := os.Mkdir(path, 0o700); err != nil { t.Fatal(err) } }
+	for _, path := range []string{stale, fresh, unrelated} {
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	oldTime := now.Add(-48 * time.Hour)
 	if err := os.Chtimes(stale, oldTime, oldTime); err != nil { t.Fatal(err) }
-	if err := cleanupStaleStagingDirectories(outputRoot, now, collectionStagingMaxAge); err != nil { t.Fatalf("cleanupStaleStagingDirectories() error = %v", err) }
+	if err := cleanupStaleStagingDirectories(outputRoot, now, collectionStagingMaxAge); err != nil {
+		t.Fatalf("cleanupStaleStagingDirectories() error = %v", err)
+	}
 	for path, wantExists := range map[string]bool{stale: false, fresh: true, unrelated: true} {
 		_, err := os.Lstat(path)
-		if wantExists && err != nil { t.Errorf("expected %q to be preserved: %v", path, err) }
-		if !wantExists && !errors.Is(err, os.ErrNotExist) { t.Errorf("expected %q to be removed, stat error = %v", path, err) }
+		if wantExists && err != nil {
+			t.Errorf("expected %q to be preserved: %v", path, err)
+		}
+		if !wantExists && !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("expected %q to be removed, stat error = %v", path, err)
+		}
 	}
 }
 
@@ -307,8 +319,14 @@ func TestCollectionServicePublishesOutsideDedicatedTemporaryDirectory(t *testing
 	outputRoot := filepath.Join(t.TempDir(), "exports")
 	service := newTestCollectionService(collector.Config{})
 	response, err := service.Collect(server.URL, outputRoot)
-	if err != nil { t.Fatalf("Collect() error = %v", err) }
-	if filepath.Dir(response.OutputDir) != outputRoot { t.Fatalf("published collection should be directly under output root, got %q", response.OutputDir) }
+	if err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	if filepath.Dir(response.OutputDir) != outputRoot {
+		t.Fatalf("published collection should be directly under output root, got %q", response.OutputDir)
+	}
 	stagingEntries, err := os.ReadDir(filepath.Join(outputRoot, collectionTempDirectoryName))
-	if err != nil || len(stagingEntries) != 0 { t.Fatalf("temporary area should be empty after publication: entries=%#v err=%v", stagingEntries, err) }
+	if err != nil || len(stagingEntries) != 0 {
+		t.Fatalf("temporary area should be empty after publication: entries=%#v err=%v", stagingEntries, err)
+	}
 }
