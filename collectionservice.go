@@ -249,21 +249,47 @@ func (s *CollectionService) collectContext(ctx context.Context, pageURL, outputR
 // WebCollector under the dedicated temporary directory. Recent directories are
 // retained because another application instance may still be using them.
 func cleanupStaleStagingDirectories(outputRoot string, now time.Time, maxAge time.Duration) error {
-	if strings.TrimSpace(outputRoot) == "" { return errors.New("output root is empty") }
-	if maxAge <= 0 { return errors.New("staging cleanup age must be positive") }
+	if strings.TrimSpace(outputRoot) == "" {
+		return errors.New("output root is empty")
+	}
+	if maxAge <= 0 {
+		return errors.New("staging cleanup age must be positive")
+	}
 	stagingRoot := filepath.Join(outputRoot, collectionTempDirectoryName)
+	rootInfo, err := os.Lstat(stagingRoot)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inspect collection temporary directory: %w", err)
+	}
+	if !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("collection temporary path is not a real directory: %q", stagingRoot)
+	}
 	entries, err := os.ReadDir(stagingRoot)
-	if errors.Is(err, os.ErrNotExist) { return nil }
-	if err != nil { return fmt.Errorf("read collection temporary directory: %w", err) }
+	if err != nil {
+		return fmt.Errorf("read collection temporary directory: %w", err)
+	}
 	cutoff := now.Add(-maxAge)
 	for _, entry := range entries {
 		name := entry.Name()
-		if !entry.IsDir() || !strings.HasPrefix(name, "collection-") || !strings.HasSuffix(name, ".partial") { continue }
+		if !entry.IsDir() || !strings.HasPrefix(name, "collection-") || !strings.HasSuffix(name, ".partial") {
+			continue
+		}
 		path := filepath.Join(stagingRoot, name)
 		info, err := os.Lstat(path)
-		if err != nil { if errors.Is(err, os.ErrNotExist) { continue }; return fmt.Errorf("inspect stale staging directory %q: %w", path, err) }
-		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.ModTime().After(cutoff) { continue }
-		if err := os.RemoveAll(path); err != nil { return fmt.Errorf("remove stale staging directory %q: %w", path, err) }
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return fmt.Errorf("inspect stale staging directory %q: %w", path, err)
+		}
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.ModTime().After(cutoff) {
+			continue
+		}
+		if err := os.RemoveAll(path); err != nil {
+			return fmt.Errorf("remove stale staging directory %q: %w", path, err)
+		}
 	}
 	return nil
 }
