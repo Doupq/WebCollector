@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Doupq/WebCollector/internal/collector"
 	"github.com/Doupq/WebCollector/internal/exporter"
@@ -64,6 +66,11 @@ func NewCollectionService() *CollectionService {
 	return newCollectionService(collector.Config{})
 }
 
+const (
+	collectionTempDirectoryName = ".webcollector-temp"
+	collectionStagingMaxAge     = 24 * time.Hour
+)
+
 func newCollectionService(config collector.Config) *CollectionService {
 	service := &CollectionService{
 		collector:   collector.New(config),
@@ -72,6 +79,11 @@ func newCollectionService(config collector.Config) *CollectionService {
 		historyPath: defaultCollectionHistoryPath(),
 	}
 	service.loadTaskHistory()
+	if outputRoot, err := service.GetDefaultOutputDir(); err == nil {
+		if err := cleanupStaleStagingDirectories(outputRoot, time.Now(), collectionStagingMaxAge); err != nil {
+			log.Printf("WebCollector: clean stale staging directories: %v", err)
+		}
+	}
 	return service
 }
 
@@ -159,7 +171,14 @@ func (s *CollectionService) collectContext(ctx context.Context, pageURL, outputR
 		return nil, err
 	}
 
-	stagingDir, err := os.MkdirTemp(outputRoot, collectionFolderPrefix(pageURL)+"-*.partial")
+	if err := cleanupStaleStagingDirectories(outputRoot, time.Now(), collectionStagingMaxAge); err != nil {
+		return nil, fmt.Errorf("clean stale collection staging directories: %w", err)
+	}
+	stagingRoot := filepath.Join(outputRoot, collectionTempDirectoryName)
+	if err := os.MkdirAll(stagingRoot, 0o700); err != nil {
+		return nil, fmt.Errorf("create collection temporary directory: %w", err)
+	}
+	stagingDir, err := os.MkdirTemp(stagingRoot, "collection-"+collectionFolderPrefix(pageURL)+"-*.partial")
 	if err != nil {
 		return nil, fmt.Errorf("create collection staging directory: %w", err)
 	}
@@ -192,7 +211,9 @@ func (s *CollectionService) collectContext(ctx context.Context, pageURL, outputR
 
 	// Publish with an atomic no-replace rename. This avoids the check-then-rename
 	// race and preserves any destination created concurrently by another process.
-	collectionDir := strings.TrimSuffix(stagingDir, ".partial")
+	collectionName := strings.TrimSuffix(filepath.Base(stagingDir), ".partial")
+	collectionName = strings.TrimPrefix(collectionName, "collection-")
+	collectionDir := filepath.Join(outputRoot, collectionName)
 	if err := publish.Directory(stagingDir, collectionDir); err != nil {
 		return nil, failAndCleanup(fmt.Errorf("publish collection directory: %w", err))
 	}
@@ -222,6 +243,29 @@ func (s *CollectionService) collectContext(ctx context.Context, pageURL, outputR
 		}
 	}
 	return response, nil
+}
+
+// cleanupStaleStagingDirectories removes only old, real directories created by
+// WebCollector under the dedicated temporary directory. Recent directories are
+// retained because another application instance may still be using them.
+func cleanupStaleStagingDirectories(outputRoot string, now time.Time, maxAge time.Duration) error {
+	if strings.TrimSpace(outputRoot) == "" { return errors.New("output root is empty") }
+	if maxAge <= 0 { return errors.New("staging cleanup age must be positive") }
+	stagingRoot := filepath.Join(outputRoot, collectionTempDirectoryName)
+	entries, err := os.ReadDir(stagingRoot)
+	if errors.Is(err, os.ErrNotExist) { return nil }
+	if err != nil { return fmt.Errorf("read collection temporary directory: %w", err) }
+	cutoff := now.Add(-maxAge)
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() || !strings.HasPrefix(name, "collection-") || !strings.HasSuffix(name, ".partial") { continue }
+		path := filepath.Join(stagingRoot, name)
+		info, err := os.Lstat(path)
+		if err != nil { if errors.Is(err, os.ErrNotExist) { continue }; return fmt.Errorf("inspect stale staging directory %q: %w", path, err) }
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.ModTime().After(cutoff) { continue }
+		if err := os.RemoveAll(path); err != nil { return fmt.Errorf("remove stale staging directory %q: %w", path, err) }
+	}
+	return nil
 }
 
 func collectionFolderPrefix(rawURL string) string {
