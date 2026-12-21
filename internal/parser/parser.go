@@ -329,7 +329,7 @@ var mainContentSelectors = []string{
 	".main-content", ".article-content", ".article-body", ".article__content", ".post-content", ".post-body", ".entry-content", ".markdown-body", ".prose",
 }
 
-var hiddenStylePattern = regexp.MustCompile(`(?i)(?:^|;)\\s*(?:display\\s*:\\s*none|content-visibility\\s*:\\s*hidden)(?:\\s*!important)?\\s*(?:;|$)`)
+var hiddenStylePattern = regexp.MustCompile(`(?i)(?:^|;)\s*(?:display\s*:\s*none|content-visibility\s*:\s*hidden)(?:\s*!important)?\s*(?:;|$)`)
 
 var boilerplatePattern = regexp.MustCompile(`(?i)(^|[-_\s])(nav|navbar|navigation|menu|sidebar|side-bar|footer|header|breadcrumb|breadcrumbs|cookie|consent|popup|modal|ad|ads|ad-slot|ad-unit|advert|advertisement|promo|promotion|sponsor|sponsored|newsletter|subscribe|subscription|paywall|metered|membership|social-share|share-buttons|related|related-posts|recommend|recommended|recommendations|comments?|disqus|outbrain|taboola)([-_\s]|$)`)
 
