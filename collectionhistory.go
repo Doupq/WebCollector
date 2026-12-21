@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -63,7 +64,9 @@ func (s *CollectionService) loadTaskHistory() {
 
 	s.tasksMu.Lock()
 	s.trimTaskHistoryLocked()
-	_ = s.persistTaskHistoryLocked()
+	if err := s.persistTaskHistoryLocked(); err != nil {
+		log.Printf("WebCollector: persist recovered collection history: %v", err)
+	}
 	s.tasksMu.Unlock()
 }
 
