@@ -467,3 +467,18 @@ func TestMarkdownEscapesUntrustedMetadataAndKeepsItSingleLine(t *testing.T) {
 	}
 }
 
+
+
+func TestExportRejectsResourcePathsOutsideCollectionDirectory(t *testing.T) {
+	result := testResult(t)
+	result.Downloads.Items[0].Download.Path = filepath.Join(filepath.Dir(result.OutputDir), "outside.jpg")
+	if _, err := JSON(result); !errors.Is(err, ErrInvalidResult) {
+		t.Fatalf("JSON() error = %v, want ErrInvalidResult for an escaping download path", err)
+	}
+
+	result = testResult(t)
+	result.Quality.Issues[0].Path = filepath.Join(filepath.Dir(result.OutputDir), "outside.jpg")
+	if _, err := Markdown(result); !errors.Is(err, ErrInvalidResult) {
+		t.Fatalf("Markdown() error = %v, want ErrInvalidResult for an escaping quality path", err)
+	}
+}
