@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -603,5 +604,53 @@ func TestParseHTMLPrefersStoryBodyInsideGenericContentWrapper(t *testing.T) {
 	}
 	for _, unwanted := range []string{"Recommended reading", "unrelated recommendation", "Popular posts", "Another unrelated summary"} {
 		if strings.Contains(result.Text, unwanted) { t.Errorf("outer content wrapper leaked unrelated text %q:\\n%s", unwanted, result.Text) }
+	}
+}
+
+
+func TestParseHTMLPreservesHeadersAndFootersInAllRecognizedArticleContainers(t *testing.T) {
+	containers := []struct {
+		name  string
+		class string
+	}{
+		{name: "article main", class: "article-main"},
+		{name: "post content", class: "post__content"},
+		{name: "story body", class: "story-body"},
+		{name: "story content", class: "story-content"},
+		{name: "content body", class: "content-body"},
+	}
+
+	for _, container := range containers {
+		t.Run(container.name, func(t *testing.T) {
+			html := fmt.Sprintf(`<html><body>
+<div class="%s">
+  <header class="article-header"><h1>Article title in header</h1><p>By Article Author</p></header>
+  <p>The main article paragraph contains the substantive explanation for this topic.</p>
+  <footer class="article-footer"><p>Updated by Article Editor.</p></footer>
+</div>
+<header><p>Global header noise.</p></header>
+<footer><p>Global footer noise.</p></footer>
+</body></html>`, container.class)
+
+			result, err := ParseHTML(html, "https://example.com/semantic-container")
+			if err != nil {
+				t.Fatalf("ParseHTML() error = %v", err)
+			}
+			for _, expected := range []string{
+				"# Article title in header",
+				"By Article Author",
+				"substantive explanation",
+				"Updated by Article Editor.",
+			} {
+				if !strings.Contains(result.Text, expected) {
+					t.Errorf("article container %q lost %q:\\n%s", container.class, expected, result.Text)
+				}
+			}
+			for _, unwanted := range []string{"Global header noise", "Global footer noise"} {
+				if strings.Contains(result.Text, unwanted) {
+					t.Errorf("global boilerplate leaked from container %q: %q\\n%s", container.class, unwanted, result.Text)
+				}
+			}
+		})
 	}
 }
