@@ -100,6 +100,7 @@ func testResult(t *testing.T) *collector.CollectResult {
 		Quality: collector.QualityReport{Status: "warning", Checked: 2, Passed: 1, Warnings: 1, Issues: []collector.QualityIssue{{
 			ResourceURL: "https://cdn.example.com/missing.jpg", ResourceType: "image",
 			Kind: "missing_file", Message: "下载记录对应的文件不存在",
+			Path: filepath.Join(root, "images", "missing.jpg"),
 		}}},
 	}
 }
@@ -287,6 +288,14 @@ func TestJSONProducesValidCollectionDocument(t *testing.T) {
 	failedItem, ok := items[1].(map[string]any)
 	if !ok || failedItem["httpStatusCode"] != float64(404) || failedItem["errorKind"] != "http_error" {
 		t.Errorf("JSON error diagnostics were not preserved: %#v", items[1])
+	}
+	quality, ok := decoded["quality"].(map[string]any)
+	if !ok {
+		t.Fatalf("quality report was not preserved: %#v", decoded["quality"])
+	}
+	issues, ok := quality["issues"].([]any)
+	if !ok || len(issues) != 1 || issues[0].(map[string]any)["path"] != "images/missing.jpg" {
+		t.Errorf("quality issue path should be portable and relative: %#v", quality["issues"])
 	}
 	if strings.Contains(string(data), result.OutputDir) {
 		t.Errorf("JSON output contains an absolute collection directory")
