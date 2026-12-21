@@ -476,9 +476,9 @@ func addExtension(name string, contentType string) string {
 		"audio/mp4":  ".m4a",
 	}
 	if extension := extensions[contentType]; extension != "" {
-		return name + extension
+		return limitFileNameLength(name+extension, 180)
 	}
-	return name
+	return limitFileNameLength(name, 180)
 }
 
 func saveWithoutOverwrite(tempPath string, destDir string, fileName string) (string, error) {
