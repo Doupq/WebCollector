@@ -28,6 +28,7 @@ const downloadProgress = ref({ total: 0, completed: 0, succeeded: 0, failed: 0, 
 const resourceEvents = ref<Record<string, { type: string; url: string; status: string }>>({})
 const latestMessage = ref('等待开始采集')
 let stopProgressListener: (() => void) | undefined
+let taskSelectionVersion = 0
 
 const isBusy = computed(() => taskStatus.value === 'queued' || taskStatus.value === 'running')
 const downloadStageDone = computed(() =>
@@ -119,6 +120,7 @@ async function loadTaskHistory() {
 }
 
 function showHistoryTask(info: CollectionTaskInfo) {
+  taskSelectionVersion++
   // Clear all task-specific state before applying a historical snapshot.
   result.value = null
   resourceEvents.value = {}
@@ -247,9 +249,15 @@ async function startCollection() {
   resetProgress()
   taskStatus.value = 'queued'
   isCancelling.value = false
+  const startSelectionVersion = taskSelectionVersion
   try {
     const info = await CollectionService.StartCollection(value, outputRoot.value.trim())
     if (!info) throw new Error('后端没有返回采集任务。')
+    // Do not steal focus from a history task selected while start was pending.
+    if (taskSelectionVersion !== startSelectionVersion) {
+      await loadTaskHistory()
+      return
+    }
     taskID.value = info.id
     applyTaskInfo(info)
     // Reconcile once the task ID is known in case the worker finished quickly.
