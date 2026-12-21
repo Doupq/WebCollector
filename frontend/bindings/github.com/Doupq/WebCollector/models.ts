@@ -18,6 +18,7 @@ export class CollectionDownloadSummary {
     "failed": number;
     "canceled": number;
     "skipped": number;
+    "items": { resource: { type: string; url: string }; status: string }[];
 
     /** Creates a new CollectionDownloadSummary instance. */
     constructor($$source: Partial<CollectionDownloadSummary> = {}) {
@@ -33,11 +34,14 @@ export class CollectionDownloadSummary {
         if (!("canceled" in $$source)) {
             this["canceled"] = 0;
         }
-        if (!("skipped" in $$source)) {
+        if (!("skipped" in $source)) {
             this["skipped"] = 0;
         }
+        if (!("items" in $source)) {
+            this["items"] = [];
+        }
 
-        Object.assign(this, $$source);
+        Object.assign(this, $source);
     }
 
     /**
