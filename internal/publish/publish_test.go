@@ -83,7 +83,7 @@ func TestConcurrentFilePublicationHasSingleWinner(t *testing.T) {
 	var successes atomic.Int32
 	var wait sync.WaitGroup
 	for i := 0; i < writers; i++ {
-		source := filepath.Join(root, filepath.Base(filepath.Join("source", string(rune('a'+i)))))
+		source := filepath.Join(root, string(rune('a'+i))+".tmp")
 		if err := os.WriteFile(source, []byte{byte(i)}, 0o600); err != nil {
 			t.Fatal(err)
 		}
