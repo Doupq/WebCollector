@@ -368,7 +368,7 @@ func isBoilerplateElement(s *goquery.Selection) bool {
 func isInsideArticleContent(s *goquery.Selection) bool {
 	// A generic <main> region may contain site-level footer content. Preserve
 	// semantic headers and footers only inside article-specific containers.
-	const articleContainerSelectors = "article, [itemprop='articleBody'], [data-testid='article-body'], #main-content, #content, #article, #article-body, .main-content, .article-content, .article-body, .article__content, .post-content, .post-body, .entry-content, .markdown-body, .prose"
+	const articleContainerSelectors = "article, [itemprop='articleBody'], [data-testid='article-body'], #main-content, #content, #article, #article-body, .main-content, .article-content, .article-body, .article__content, .article-main, .post-content, .post-body, .post__content, .entry-content, .story-body, .story-content, .content-body, .markdown-body, .prose"
 	return s.Parents().Filter(articleContainerSelectors).Length() > 0
 }
 
