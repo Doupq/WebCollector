@@ -246,6 +246,9 @@ func detectMediaMetadata(filePath string) (contentType, format, extension string
 	if len(data) >= 2 && string(data[:2]) == "BM" {
 		return "image/bmp", "bmp", ".bmp", nil
 	}
+	if isAVIF(data) {
+		return "image/avif", "avif", ".avif", nil
+	}
 	trimmed := strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff"))
 	lower := strings.ToLower(trimmed)
 	if strings.HasPrefix(lower, "<svg") || (strings.HasPrefix(lower, "<?xml") && strings.Contains(lower, "<svg")) {
@@ -283,6 +286,32 @@ func detectMediaMetadata(filePath string) (contentType, format, extension string
 		}
 	}
 	return "", "", "", nil
+}
+
+// isAVIF recognizes AVIF image brands in an ISO BMFF ftyp box.
+func isAVIF(data []byte) bool {
+	if len(data) < 16 || string(data[4:8]) != "ftyp" {
+		return false
+	}
+	isAVIFBrand := func(brand []byte) bool {
+		return string(brand) == "avif" || string(brand) == "avis"
+	}
+	if isAVIFBrand(data[8:12]) {
+		return true
+	}
+	boxSize := int(data[0])<<24 | int(data[1])<<16 | int(data[2])<<8 | int(data[3])
+	if boxSize < 16 {
+		return false
+	}
+	if boxSize > len(data) {
+		boxSize = len(data)
+	}
+	for offset := 16; offset+4 <= boxSize; offset += 4 {
+		if isAVIFBrand(data[offset : offset+4]) {
+			return true
+		}
+	}
+	return false
 }
 
 // isAudioMP4 recognizes audio-specific ISO BMFF major brands. Generic MP4
@@ -485,6 +514,9 @@ func looksLikeImage(data []byte) bool {
 		return true
 	}
 	if len(data) >= 2 && string(data[:2]) == "BM" {
+		return true
+	}
+	if isAVIF(data) {
 		return true
 	}
 	trimmed := strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff"))
