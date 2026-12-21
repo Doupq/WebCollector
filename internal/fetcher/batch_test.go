@@ -33,7 +33,7 @@ func TestBatchDownloadSeparatesImagesAndAudioAndSkipsDuplicates(t *testing.T) {
 		{URL: server.URL + "/audio", Type: ResourceAudio},
 		{URL: server.URL + "/image", Type: ResourceImage},
 	}
-	result := NewBatchDownloader(New(Config{}), BatchConfig{Concurrency: 2, Retries: -1}).Download(
+	result := NewBatchDownloader(newTestDownloader(Config{}), BatchConfig{Concurrency: 2, Retries: -1}).Download(
 		context.Background(), resources, imageDir, audioDir,
 	)
 	if result.Total != 3 || result.Succeeded != 2 || result.Skipped != 1 || result.Failed != 0 {
@@ -61,7 +61,7 @@ func TestBatchDownloadSkipsIdenticalContentFromDifferentURLs(t *testing.T) {
 	defer server.Close()
 
 	imageDir := t.TempDir()
-	result := NewBatchDownloader(New(Config{}), BatchConfig{
+	result := NewBatchDownloader(newTestDownloader(Config{}), BatchConfig{
 		Concurrency: 1, Retries: -1,
 	}).Download(context.Background(), []Resource{
 		{URL: server.URL + "/first.png", Type: ResourceImage},
@@ -99,7 +99,7 @@ func TestBatchDownloadKeepsDifferentFilesWithSameSuggestedName(t *testing.T) {
 	defer server.Close()
 
 	audioDir := t.TempDir()
-	result := NewBatchDownloader(New(Config{}), BatchConfig{
+	result := NewBatchDownloader(newTestDownloader(Config{}), BatchConfig{
 		Concurrency: 2, Retries: -1,
 	}).Download(context.Background(), []Resource{
 		{URL: server.URL + "/first", Type: ResourceAudio},
@@ -151,7 +151,7 @@ func TestBatchDownloadRetriesServerErrorButNotNotFound(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result := NewBatchDownloader(New(Config{}), BatchConfig{
+	result := NewBatchDownloader(newTestDownloader(Config{}), BatchConfig{
 		Concurrency: 2, Retries: 2, RetryDelay: time.Millisecond,
 	}).Download(context.Background(), []Resource{
 		{URL: server.URL + "/temporary", Type: ResourceAudio},
@@ -198,7 +198,7 @@ func TestBatchDownloadLimitsConcurrency(t *testing.T) {
 	for i := range resources {
 		resources[i] = Resource{URL: fmt.Sprintf("%s/%d", server.URL, i), Type: ResourceImage}
 	}
-	result := NewBatchDownloader(New(Config{}), BatchConfig{Concurrency: 2, Retries: -1}).Download(
+	result := NewBatchDownloader(newTestDownloader(Config{}), BatchConfig{Concurrency: 2, Retries: -1}).Download(
 		context.Background(), resources, t.TempDir(), t.TempDir(),
 	)
 	if result.Succeeded != len(resources) {
@@ -223,7 +223,7 @@ func TestBatchDownloadCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan *BatchResult, 1)
 	go func() {
-		done <- NewBatchDownloader(New(Config{Timeout: 5 * time.Second}), BatchConfig{
+		done <- NewBatchDownloader(newTestDownloader(Config{Timeout: 5 * time.Second}), BatchConfig{
 			Concurrency: 1, Retries: -1,
 		}).Download(ctx, []Resource{
 			{URL: server.URL + "/1", Type: ResourceAudio},
@@ -275,7 +275,7 @@ func TestBatchDownloadRejectsHTMLErrorPage(t *testing.T) {
 	defer server.Close()
 
 	dir := t.TempDir()
-	result := NewBatchDownloader(New(Config{}), BatchConfig{Retries: -1}).Download(
+	result := NewBatchDownloader(newTestDownloader(Config{}), BatchConfig{Retries: -1}).Download(
 		context.Background(),
 		[]Resource{{URL: server.URL + "/image.png", Type: ResourceImage}},
 		dir,
@@ -314,7 +314,7 @@ func TestBatchDownloadRetriesInvalidResourceContent(t *testing.T) {
 	defer server.Close()
 
 	audioDir := t.TempDir()
-	result := NewBatchDownloader(New(Config{}), BatchConfig{
+	result := NewBatchDownloader(newTestDownloader(Config{}), BatchConfig{
 		Concurrency: 1, Retries: 1, RetryDelay: time.Millisecond,
 	}).Download(context.Background(), []Resource{
 		{URL: server.URL + "/lesson.mp3", Type: ResourceAudio},
@@ -343,7 +343,7 @@ func TestBatchContentDeduplicationKeepsEarliestInputResource(t *testing.T) {
 	defer server.Close()
 
 	imageDir := t.TempDir()
-	result := NewBatchDownloader(New(Config{}), BatchConfig{
+	result := NewBatchDownloader(newTestDownloader(Config{}), BatchConfig{
 		Concurrency: 2, Retries: -1,
 	}).Download(context.Background(), []Resource{
 		{URL: server.URL + "/first.png", Type: ResourceImage},
