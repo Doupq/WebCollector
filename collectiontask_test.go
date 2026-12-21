@@ -16,7 +16,7 @@ import (
 )
 
 func newTaskTestService() *CollectionService {
-	return newCollectionService(collector.Config{
+	return newTestCollectionService(collector.Config{
 		Download: fetcher.Config{},
 		Batch:    fetcher.BatchConfig{Retries: -1},
 	})
@@ -172,7 +172,7 @@ func TestCollectionTaskReportsPageTimeoutDiagnostics(t *testing.T) {
 	}))
 	defer server.Close()
 
-	service := newCollectionService(collector.Config{
+	service := newTestCollectionService(collector.Config{
 		PageTimeout: 25 * time.Millisecond,
 		Download:    fetcher.Config{},
 		Batch:       fetcher.BatchConfig{Retries: -1},
