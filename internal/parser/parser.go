@@ -355,6 +355,15 @@ func isBoilerplateElement(s *goquery.Selection) bool {
 	if (goquery.NodeName(s) == "header" || goquery.NodeName(s) == "footer") && isInsideArticleContent(s) {
 		return false
 	}
+
+	// Publishers often use ordinary divs for article metadata instead of
+	// semantic <header>/<footer> elements. Preserve these article-scoped blocks
+	// before applying the broad site-header/site-footer boilerplate pattern.
+	identity := strings.ToLower(firstNonEmptyAttribute(s, "id") + " " + firstNonEmptyAttribute(s, "class"))
+	if isInsideArticleContent(s) && articleMetadataPattern.MatchString(identity) {
+		return false
+	}
+
 	// Common publishing platforms expose boilerplate labels through test IDs
 	// and accessible names, not only CSS classes or element IDs.
 	for _, attr := range []string{"id", "class", "data-testid", "aria-label"} {
@@ -364,6 +373,8 @@ func isBoilerplateElement(s *goquery.Selection) bool {
 	}
 	return false
 }
+
+var articleMetadataPattern = regexp.MustCompile(`(?i)(^|[-_\\s])(article|post|story|entry)[-_](header|footer)([-_\\s]|$)`)
 
 func isInsideArticleContent(s *goquery.Selection) bool {
 	// A generic <main> region may contain site-level footer content. Preserve
