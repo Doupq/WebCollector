@@ -116,6 +116,15 @@ func JSON(result *collector.CollectResult) ([]byte, error) {
 	if strings.TrimSpace(result.AudioDir) != "" {
 		exportResult.AudioDir = relativeResourcePath(result.OutputDir, result.AudioDir)
 	}
+	quality := exportResult.Quality
+	quality.Issues = append([]collector.QualityIssue(nil), result.Quality.Issues...)
+	for i := range quality.Issues {
+		if strings.TrimSpace(quality.Issues[i].Path) != "" {
+			quality.Issues[i].Path = relativeResourcePath(result.OutputDir, quality.Issues[i].Path)
+		}
+	}
+	exportResult.Quality = quality
+
 	if result.Downloads != nil {
 		downloads := *result.Downloads
 		downloads.Items = append([]fetcher.BatchItemResult(nil), result.Downloads.Items...)
