@@ -495,7 +495,7 @@ func saveWithoutOverwrite(tempPath string, destDir string, fileName string) (str
 			}
 			candidateBase := strings.TrimRight(truncateUTF8(base, maxBaseBytes), ". ")
 			if candidateBase == "" {
-				candidateBase = "resource"
+				candidateBase = truncateUTF8("resource", maxBaseBytes)
 			}
 			candidateName = candidateBase + suffix + extension
 		}
