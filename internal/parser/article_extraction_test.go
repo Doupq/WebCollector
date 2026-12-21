@@ -486,3 +486,37 @@ func TestParseHTMLPreservesWrappedMixedNestedLists(t *testing.T) {
 		}
 	}
 }
+
+
+func TestParseHTMLPrefersArticleOverNoisyMainWrapper(t *testing.T) {
+	html := `<html><body><main>
+<article>
+  <h1>Focused article title</h1>
+  <p>This is the actual article introduction with enough detail to identify the main subject.</p>
+  <h2>Key findings</h2>
+  <p>The article explains the findings and provides context for readers.</p>
+</article>
+<section class="top-stories">
+  <h2>Popular stories</h2>
+  <p>First unrelated story with a long summary that describes a different topic and should not be mixed into the article being collected.</p>
+  <p>Second unrelated story with another long summary that adds substantial text to the surrounding page layout.</p>
+  <p>Third unrelated story with additional background and details that belong to a recommendation feed rather than the article.</p>
+  <p>Fourth unrelated story with enough descriptive content to make the main wrapper appear larger than the actual article.</p>
+  <p>Fifth unrelated story with more text that must not appear in the extracted article content.</p>
+</section>
+</main></body></html>`
+	result, err := ParseHTML(html, "https://example.com/focused-article")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	for _, expected := range []string{"# Focused article title", "## Key findings", "The article explains the findings"} {
+		if !strings.Contains(result.Text, expected) {
+			t.Errorf("article content is missing %q:\\n%s", expected, result.Text)
+		}
+	}
+	for _, unwanted := range []string{"Popular stories", "First unrelated story", "Second unrelated story", "Fifth unrelated story"} {
+		if strings.Contains(result.Text, unwanted) {
+			t.Errorf("unrelated main-wrapper content leaked into article %q:\\n%s", unwanted, result.Text)
+		}
+	}
+}
