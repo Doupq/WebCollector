@@ -12,6 +12,7 @@ import (
 
 	"github.com/Doupq/WebCollector/internal/collector"
 	"github.com/Doupq/WebCollector/internal/fetcher"
+	"github.com/Doupq/WebCollector/internal/exporter"
 )
 
 func newTaskTestService() *CollectionService {
@@ -281,3 +282,52 @@ func TestDeleteAndClearCollectionHistory(t *testing.T) {
 		t.Fatalf("clear should preserve active tasks only, got %#v", entries)
 	}
 }
+
+func TestCancelCollectionDuringBundleExportRemovesPublishedFiles(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, "<html><head><title>导出取消</title></head><body>正文</body></html>")
+	}))
+	defer server.Close()
+
+	service := newTaskTestService()
+	bundleSaved := make(chan struct{})
+	allowReturn := make(chan struct{})
+	service.saveBundle = func(result *collector.CollectResult) error {
+		if err := exporter.SaveBundle(result); err != nil {
+			return err
+		}
+		close(bundleSaved)
+		<-allowReturn
+		return nil
+	}
+
+	outputRoot := filepath.Join(t.TempDir(), "output")
+	started, err := service.StartCollection(server.URL, outputRoot)
+	if err != nil {
+		t.Fatalf("StartCollection() error = %v", err)
+	}
+	select {
+	case <-bundleSaved:
+	case <-time.After(5 * time.Second):
+		t.Fatal("bundle export did not start")
+	}
+
+	if _, err := service.CancelCollectionTask(started.ID); err != nil {
+		t.Fatalf("CancelCollectionTask() error = %v", err)
+	}
+	close(allowReturn)
+
+	canceled := waitForTaskStatus(t, service, started.ID, CollectionTaskCanceled)
+	if canceled.Result != nil {
+		t.Fatalf("canceled task unexpectedly retained a result: %#v", canceled.Result)
+	}
+	entries, err := os.ReadDir(outputRoot)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatalf("ReadDir(outputRoot) error = %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("canceled task left a published bundle behind: %v", entries)
+	}
+}
+
