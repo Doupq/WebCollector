@@ -14,6 +14,12 @@ import (
 	"github.com/Doupq/WebCollector/internal/fetcher"
 )
 
+func newTestCollectionService(config collector.Config) *CollectionService {
+	config.HTTPClient = &http.Client{Timeout: config.PageTimeout}
+	config.Download.HTTPClient = &http.Client{Timeout: config.Download.Timeout}
+	return newCollectionService(config)
+}
+
 func TestCollectionServiceCollectCreatesPortableBundle(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/lesson", func(w http.ResponseWriter, _ *http.Request) {
@@ -32,7 +38,7 @@ func TestCollectionServiceCollectCreatesPortableBundle(t *testing.T) {
 	defer server.Close()
 
 	outputRoot := filepath.Join(t.TempDir(), "exports")
-	service := newCollectionService(collector.Config{
+	service := newTestCollectionService(collector.Config{
 		Download: fetcher.Config{},
 		Batch:    fetcher.BatchConfig{Retries: -1},
 	})
@@ -119,7 +125,7 @@ func TestCollectionTaskEmitsLiveProgressEvents(t *testing.T) {
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
-	service := newCollectionService(collector.Config{
+	service := newTestCollectionService(collector.Config{
 		Download: fetcher.Config{},
 		Batch:    fetcher.BatchConfig{Retries: -1},
 	})
