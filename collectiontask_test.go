@@ -385,3 +385,23 @@ func TestCancelCollectionDuringBundleExportRemovesPublishedFiles(t *testing.T) {
 	}
 }
 
+
+
+func TestStartCollectionDoesNotLaunchWhenInitialHistoryPersistenceFails(t *testing.T) {
+	service := newTaskTestService()
+	historyDirectory := filepath.Join(t.TempDir(), "history.json")
+	if err := os.Mkdir(historyDirectory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	service.historyPath = historyDirectory
+
+	if _, err := service.StartCollection("https://example.com/", t.TempDir()); err == nil {
+		t.Fatal("StartCollection() should report initial history persistence failure")
+	}
+	service.tasksMu.RLock()
+	taskCount := len(service.tasks)
+	service.tasksMu.RUnlock()
+	if taskCount != 0 {
+		t.Fatalf("failed start should not retain an unpersisted task, got %d tasks", taskCount)
+	}
+}
