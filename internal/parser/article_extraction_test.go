@@ -379,3 +379,36 @@ func TestParseHTMLDoesNotTreatBoilerplateSubstringsAsLabels(t *testing.T) {
 	}
 }
 
+func TestParseHTMLRemovesInlineHiddenContent(t *testing.T) {
+	html := `<html><body><article>
+<h1>Visible article title</h1>
+<p>This paragraph is visible to readers.</p>
+<div style="display: none"><p>Display none text must be removed.</p></div>
+<section style="color: red; display : none !important;"><p>Important hidden text must be removed.</p></section>
+<div style="content-visibility: hidden;"><p>Content visibility hidden text must be removed.</p></div>
+<p style="display:block">This paragraph remains visible.</p>
+</article></body></html>`
+	result, err := ParseHTML(html, "https://example.com/hidden-content")
+	if err != nil {
+		t.Fatalf("ParseHTML() error = %v", err)
+	}
+	for _, expected := range []string{
+		"# Visible article title",
+		"This paragraph is visible to readers.",
+		"This paragraph remains visible.",
+	} {
+		if !strings.Contains(result.Text, expected) {
+			t.Errorf("visible article text %q was removed:\\n%s", expected, result.Text)
+		}
+	}
+	for _, unwanted := range []string{
+		"Display none text",
+		"Important hidden text",
+		"Content visibility hidden text",
+	} {
+		if strings.Contains(result.Text, unwanted) {
+			t.Errorf("inline-hidden content leaked into article text %q:\\n%s", unwanted, result.Text)
+		}
+	}
+}
+
