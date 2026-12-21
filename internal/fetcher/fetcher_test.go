@@ -413,6 +413,12 @@ func TestSanitizeFileNameLimitsLengthAndPreservesExtension(t *testing.T) {
 	if len(got) > 180 || filepath.Ext(got) != ".png" || !utf8.ValidString(got) {
 		t.Fatalf("Unicode filename was truncated unsafely: bytes=%d name=%q", len(got), got)
 	}
+
+	withoutExtension := sanitizeFileName(strings.Repeat("b", 180))
+	got = addExtension(withoutExtension, "image/png")
+	if len(got) > 180 || filepath.Ext(got) != ".png" {
+		t.Fatalf("extension addition exceeded filename limit: bytes=%d name=%q", len(got), got)
+	}
 }
 
 func TestSecureDownloaderRejectsPrivateAndMetadataAddresses(t *testing.T) {
