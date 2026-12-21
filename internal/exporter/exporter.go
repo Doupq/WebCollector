@@ -158,8 +158,8 @@ func Markdown(result *collector.CollectResult) ([]byte, error) {
 		title = result.PageURL
 	}
 	fmt.Fprintf(&output, "# %s\n\n", escapeMarkdown(title))
-	fmt.Fprintf(&output, "- 原始网址：%s\n", result.SourceURL)
-	fmt.Fprintf(&output, "- 最终网址：%s\n", result.PageURL)
+	fmt.Fprintf(&output, "- 原始网址：%s\n", escapeMarkdown(result.SourceURL))
+	fmt.Fprintf(&output, "- 最终网址：%s\n", escapeMarkdown(result.PageURL))
 	fmt.Fprintf(&output, "- 采集开始：%s\n", result.StartedAt.Format("2006-01-02 15:04:05"))
 	fmt.Fprintf(&output, "- 采集完成：%s\n", result.FinishedAt.Format("2006-01-02 15:04:05"))
 	if strings.TrimSpace(page.Description) != "" {
@@ -168,16 +168,16 @@ func Markdown(result *collector.CollectResult) ([]byte, error) {
 
 	diagnostics := result.PageDiagnostics
 	output.WriteString("\n## 页面采集诊断\n\n")
-	fmt.Fprintf(&output, "- 请求网址：%s\n", diagnostics.URL)
+	fmt.Fprintf(&output, "- 请求网址：%s\n", escapeMarkdown(diagnostics.URL))
 	if diagnostics.FinalURL != "" {
-		fmt.Fprintf(&output, "- 最终网址：%s\n", diagnostics.FinalURL)
+		fmt.Fprintf(&output, "- 最终网址：%s\n", escapeMarkdown(diagnostics.FinalURL))
 	}
 	fmt.Fprintf(&output, "- 阶段：%s\n", diagnostics.Stage)
 	if diagnostics.HTTPStatusCode > 0 {
 		fmt.Fprintf(&output, "- HTTP 状态码：%d\n", diagnostics.HTTPStatusCode)
 	}
 	if diagnostics.ContentType != "" {
-		fmt.Fprintf(&output, "- Content-Type：%s\n", diagnostics.ContentType)
+		fmt.Fprintf(&output, "- Content-Type：%s\n", escapeMarkdown(diagnostics.ContentType))
 	}
 	fmt.Fprintf(&output, "- 响应大小：%d bytes\n", diagnostics.SizeBytes)
 	fmt.Fprintf(&output, "- 页面请求耗时：%d ms\n", diagnostics.DurationMs)
@@ -203,7 +203,7 @@ func Markdown(result *collector.CollectResult) ([]byte, error) {
 		output.WriteString("（无）\n")
 	} else {
 		for _, link := range page.Links {
-			fmt.Fprintf(&output, "- %s\n", link)
+			fmt.Fprintf(&output, "- %s\n", escapeMarkdown(link))
 		}
 	}
 
@@ -220,7 +220,7 @@ func Markdown(result *collector.CollectResult) ([]byte, error) {
 	fmt.Fprintf(&output, "- 正常：%d\n", result.Quality.Passed)
 	fmt.Fprintf(&output, "- 警告：%d\n", result.Quality.Warnings)
 	for _, issue := range result.Quality.Issues {
-		fmt.Fprintf(&output, "- [%s] %s：%s\n", issue.Kind, issue.ResourceURL, escapeMarkdown(issue.Message))
+		fmt.Fprintf(&output, "- [%s] %s：%s\n", escapeMarkdown(issue.Kind), escapeMarkdown(issue.ResourceURL), escapeMarkdown(issue.Message))
 	}
 
 	manifest := BuildResourceManifest(result)
@@ -358,7 +358,7 @@ func writeResources(output *bytes.Buffer, result *collector.CollectResult, resou
 		context := resourceContextFor(result.Page, resourceType, resourceURL)
 		item, exists := downloads[resourceURL]
 		if !exists {
-			fmt.Fprintf(output, "- %s（未下载）\n", resourceURL)
+			fmt.Fprintf(output, "- %s（未下载）\n", escapeMarkdown(resourceURL))
 			writeResourceContext(output, context)
 			continue
 		}
@@ -366,7 +366,7 @@ func writeResources(output *bytes.Buffer, result *collector.CollectResult, resou
 		switch item.Status {
 		case fetcher.BatchSucceeded:
 			if item.Download == nil {
-				fmt.Fprintf(output, "- %s（下载成功，但缺少文件信息）\n", resourceURL)
+				fmt.Fprintf(output, "- %s（下载成功，但缺少文件信息）\n", escapeMarkdown(resourceURL))
 				writeResourceContext(output, context)
 				continue
 			}
@@ -379,17 +379,17 @@ func writeResources(output *bytes.Buffer, result *collector.CollectResult, resou
 			default:
 				fmt.Fprintf(output, "- %s（下载成功）\n", relativePath)
 			}
-			fmt.Fprintf(output, "  - 来源：%s\n", resourceURL)
+			fmt.Fprintf(output, "  - 来源：%s\n", escapeMarkdown(resourceURL))
 		case fetcher.BatchSkipped:
 			if item.DuplicateOf != nil {
-				fmt.Fprintf(output, "- %s（重复资源，已跳过；首次索引：%d）\n", resourceURL, *item.DuplicateOf)
+				fmt.Fprintf(output, "- %s（重复资源，已跳过；首次索引：%d）\n", escapeMarkdown(resourceURL), *item.DuplicateOf)
 			} else {
-				fmt.Fprintf(output, "- %s（已跳过）\n", resourceURL)
+				fmt.Fprintf(output, "- %s（已跳过）\n", escapeMarkdown(resourceURL))
 			}
 		case fetcher.BatchCanceled:
-			fmt.Fprintf(output, "- %s（已取消）\n", resourceURL)
+			fmt.Fprintf(output, "- %s（已取消）\n", escapeMarkdown(resourceURL))
 		default:
-			fmt.Fprintf(output, "- %s（下载失败：%s）\n", resourceURL, escapeMarkdown(item.Error))
+			fmt.Fprintf(output, "- %s（下载失败：%s）\n", escapeMarkdown(resourceURL), escapeMarkdown(item.Error))
 		}
 		writeResourceContext(output, context)
 		writeItemDiagnostics(output, item)
@@ -432,7 +432,7 @@ func writeResourceContext(output *bytes.Buffer, detail parser.ResourceContext) {
 		fmt.Fprintf(output, "  - 所属章节：%s\n", escapeMarkdown(detail.Section))
 	}
 	if detail.Area != "" || detail.Element != "" {
-		fmt.Fprintf(output, "  - 所属区域：%s（元素：%s）\n", detail.Area, detail.Element)
+		fmt.Fprintf(output, "  - 所属区域：%s（元素：%s）\n", escapeMarkdown(detail.Area), escapeMarkdown(detail.Element))
 	}
 	if detail.Context != "" {
 		fmt.Fprintf(output, "  - 周围内容：%s\n", escapeMarkdown(detail.Context))
@@ -480,11 +480,20 @@ func relativeResourcePath(outputDir, resourcePath string) string {
 }
 
 func escapeMarkdown(value string) string {
+	value = strings.NewReplacer("\r", " ", "\n", " ", "\t", " ").Replace(value)
 	replacer := strings.NewReplacer(
+		"&", "&amp;",
+		"<", "&lt;",
+		">", "&gt;",
 		"\\", "\\\\",
 		"[", "\\[",
 		"]", "\\]",
 		"|", "\\|",
+		"*", "\\*",
+		"_", "\\_",
+		"`", "\\`",
+		"~", "\\~",
+		"#", "\\#",
 	)
 	return replacer.Replace(value)
 }
