@@ -12,6 +12,7 @@ import (
 	"github.com/Doupq/WebCollector/internal/collector"
 	"github.com/Doupq/WebCollector/internal/fetcher"
 	"github.com/Doupq/WebCollector/internal/parser"
+	"github.com/Doupq/WebCollector/internal/publish"
 )
 
 var ErrInvalidResult = errors.New("invalid collection result")
@@ -331,7 +332,9 @@ func SaveBundle(result *collector.CollectResult) error {
 		return err
 	}
 	if err := SaveMarkdown(result, markdownPath); err != nil {
-		_ = os.Remove(jsonPath)
+		if cleanupErr := os.Remove(jsonPath); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
+			return fmt.Errorf("%w; remove incomplete JSON export %q: %v", err, jsonPath, cleanupErr)
+		}
 		return err
 	}
 	return nil
@@ -540,9 +543,10 @@ func writeNewFile(outputPath string, data []byte) error {
 		return fmt.Errorf("close temporary export file: %w", err)
 	}
 
-	// A same-directory hard link publishes the complete file atomically and
-	// fails rather than replacing an existing export.
-	if err := os.Link(tempPath, outputPath); err != nil {
+	// A same-directory atomic no-replace rename publishes the complete file.
+	// Unlike hard links, this also works on filesystems such as exFAT that do
+	// not support hard-link creation.
+	if err := publish.File(tempPath, outputPath); err != nil {
 		return fmt.Errorf("publish export file %q: %w", outputPath, err)
 	}
 	return nil
