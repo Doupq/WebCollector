@@ -39,8 +39,9 @@ func CheckResourceQuality(outputDir string, downloads *fetcher.BatchResult) Qual
 	}
 
 	root, rootErr := filepath.Abs(filepath.Clean(outputDir))
+	resolvedRoot := root
 	if rootErr == nil {
-		root, rootErr = filepath.EvalSymlinks(root)
+		resolvedRoot, rootErr = filepath.EvalSymlinks(root)
 	}
 	for _, item := range downloads.Items {
 		if item.Status != fetcher.BatchSucceeded {
@@ -94,7 +95,7 @@ func CheckResourceQuality(outputDir string, downloads *fetcher.BatchResult) Qual
 			}
 			continue
 		}
-		resolvedRelative, err := filepath.Rel(root, resolvedPath)
+		resolvedRelative, err := filepath.Rel(resolvedRoot, resolvedPath)
 		if err != nil || resolvedRelative == "." || resolvedRelative == ".." ||
 			strings.HasPrefix(resolvedRelative, ".."+string(filepath.Separator)) ||
 			filepath.IsAbs(resolvedRelative) {
